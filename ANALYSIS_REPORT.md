@@ -29,7 +29,7 @@ s.startRequestWorkers()  // Line 214
 **Impact**: Lãng phí tài nguyên (100 goroutines idle).
 
 **Fix**: 
-- Option 1: Xóa workers nếu không cần queue
+- Option 1: Xóa workers nếu không cần queue ***(scale worker by resources(cpu,ram,disk) utilize)***
 - Option 2: Giữ lại để có thể switch back nếu cần
 
 #### 1.3 Error Handling in api_gateway.go
@@ -165,6 +165,7 @@ func (s *FastHTTPServer) handleRequest(ctx *fasthttp.RequestCtx) {
 - ✅ Đảm bảo response được gửi đúng
 - ❌ Giảm throughput (không thể xử lý nhiều requests đồng thời)
 - ❌ Blocking accept loop có thể làm chậm connection acceptance
+- ✅ ***Caching router, req param***
 
 **Trade-off**: Đã chọn correctness over performance.
 
