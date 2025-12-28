@@ -42,7 +42,7 @@ type GoCMD interface {
 // memory leaks since both are cleaned up together in Close().
 type gocmd struct {
 	eventBus    EventBus
-	deployments map[string]*deployment
+	deployments map[DeploymentID]*Deployment
 	mu          sync.RWMutex
 	rootCtx     context.Context    // renamed from 'ctx' for clarity: this is the root context.Context
 	rootCancel  context.CancelFunc // renamed from 'cancel' for clarity
@@ -59,52 +59,8 @@ type GoCMDOptions struct {
 	EventBusFactory func(ctx context.Context, gocmd GoCMD) (EventBus, error)
 }
 
-// DeploymentState represents the lifecycle state of a deployed verticle.
-//
-// This acts as a state machine with the following states and valid transitions:
-//
-//	State Machine Diagram:
-//
-//	PENDING (initial state)
-//	  ├─> STARTED (on successful Start())
-//	  ├─> FAILED (on failed Start())
-//	  └─> STOPPING (during shutdown/Close())
-//
-//	STARTED
-//	  └─> STOPPING (on UndeployVerticle())
-//
-//	STOPPING
-//	  └─> STOPPED (after Stop() completes)
-//
-//	FAILED (terminal state - removed from map)
-//	STOPPED (terminal state)
-//
-// Invalid transitions are prevented by validation checks.
-type DeploymentState int
-
-const (
-	// DeploymentStatePending is the initial state when a verticle is being deployed.
-	// Transitions: STARTED (success), FAILED (failure), or STOPPING (shutdown)
-	DeploymentStatePending DeploymentState = iota
-
-	// DeploymentStateStarted indicates the verticle has successfully started and is running.
-	// Transitions: STOPPING (on undeploy)
-	DeploymentStateStarted
-
-	// DeploymentStateFailed indicates the verticle failed to start.
-	// This is a terminal state - the deployment is removed from the map.
-	// No further transitions allowed.
-	DeploymentStateFailed
-
-	// DeploymentStateStopping indicates the verticle is being stopped.
-	// Transitions: STOPPED (after Stop() completes)
-	DeploymentStateStopping
-
-	// DeploymentStateStopped indicates the verticle has been stopped.
-	// This is a terminal state.
-	// No further transitions allowed.
-	DeploymentStateStopped
-)
+// DeploymentState and Deployment types are now in pkg/core/deployment.go
+// This file uses the new Deployment type with hybrid state machine (atomic + channel)
 
 // NewGoCMD creates a new GoCMD instance
 func NewGoCMD(ctx context.Context) GoCMD {
@@ -120,7 +76,7 @@ func NewGoCMD(ctx context.Context) GoCMD {
 func NewGoCMDWithOptions(ctx context.Context, opts GoCMDOptions) (GoCMD, error) {
 	rootCtx, rootCancel := context.WithCancel(ctx)
 	g := &gocmd{
-		deployments: make(map[string]*deployment),
+		deployments: make(map[DeploymentID]*Deployment),
 		rootCtx:     rootCtx,
 		rootCancel:  rootCancel,
 		logger:      NewDefaultLogger(),
@@ -151,64 +107,42 @@ func (g *gocmd) DeployVerticle(verticle Verticle) (string, error) {
 		return "", err
 	}
 
-	deploymentID := generateDeploymentID()
+	deploymentID := DeploymentID(generateDeploymentID())
 	fluxorCtx := newFluxorContext(g.rootCtx, g)
 
-	dep := &deployment{
-		id:        deploymentID,
-		verticle:  verticle,
-		fluxorCtx: fluxorCtx,
-		state:     DeploymentStatePending,
-	}
+	dep := NewDeployment(deploymentID, verticle, fluxorCtx)
 
-	// All verticles are started in goroutine - single Start() method
-	// Framework handles blocking operations automatically
-	// Add to map in PENDING state before starting
+	// Start event loop
+	dep.startEventLoop()
+
+	// Add to map
 	g.mu.Lock()
 	g.deployments[deploymentID] = dep
 	g.mu.Unlock()
 
-	// Start verticle in goroutine - framework handles blocking operations
-	// Single Start() method - no need for AsyncStart
-	go func() {
-		if err := verticle.Start(fluxorCtx); err != nil {
-			// State machine transition: PENDING -> FAILED
-			// Remove from map on failure (FAILED is terminal state)
+	// Send start command
+	reply := make(chan error, 1)
+	select {
+	case dep.cmdChan <- deploymentCmd{action: "start", reply: reply, ctx: g.rootCtx}:
+		// Command sent
+	case <-g.rootCtx.Done():
+		return "", g.rootCtx.Err()
+	}
+
+	// Wait for start result
+	select {
+	case err := <-reply:
+		if err != nil {
+			// Remove from map on failure
 			g.mu.Lock()
-			dep.state = DeploymentStateFailed
 			delete(g.deployments, deploymentID)
 			g.mu.Unlock()
 			g.logger.Error(fmt.Sprintf("verticle start failed for deployment %s: %v", deploymentID, err))
-			return
+			return string(deploymentID), err
 		}
-
-		// State machine transition: PENDING -> STARTED
-		g.mu.Lock()
-		dep.state = DeploymentStateStarted
-		g.mu.Unlock()
-	}()
-
-	return deploymentID, nil
-}
-
-// canTransitionToStopping validates if a deployment can transition to STOPPING state.
-// State machine validation: only PENDING (during shutdown) or STARTED can transition to STOPPING.
-func canTransitionToStopping(state DeploymentState, isShuttingDown bool) bool {
-	switch state {
-	case DeploymentStatePending:
-		// PENDING -> STOPPING only allowed during shutdown
-		return isShuttingDown
-	case DeploymentStateStarted:
-		// STARTED -> STOPPING is always valid
-		return true
-	case DeploymentStateStopping, DeploymentStateStopped:
-		// Already stopping/stopped - invalid transition
-		return false
-	case DeploymentStateFailed:
-		// FAILED is terminal - cannot transition
-		return false
-	default:
-		return false
+		return string(deploymentID), nil
+	case <-time.After(30 * time.Second):
+		return string(deploymentID), fmt.Errorf("start timeout for deployment %s", deploymentID)
 	}
 }
 
@@ -218,51 +152,51 @@ func (g *gocmd) UndeployVerticle(deploymentID string) error {
 		return &EventBusError{Code: "INVALID_DEPLOYMENT_ID", Message: "deployment ID cannot be empty"}
 	}
 
-	g.mu.Lock()
-	dep, exists := g.deployments[deploymentID]
+	g.mu.RLock()
+	dep, exists := g.deployments[DeploymentID(deploymentID)]
+	g.mu.RUnlock()
+
 	if !exists {
-		g.mu.Unlock()
 		return &EventBusError{Code: "DEPLOYMENT_NOT_FOUND", Message: "Deployment not found: " + deploymentID}
 	}
 
-	// State machine validation: check if deployment can transition to STOPPING
-	// Allow undeploying PENDING deployments during shutdown (Close())
-	isShuttingDown := false
+	// Send stop command
+	reply := make(chan error, 1)
 	select {
+	case dep.cmdChan <- deploymentCmd{action: "stop", reply: reply, ctx: g.rootCtx}:
+		// Command sent
 	case <-g.rootCtx.Done():
-		isShuttingDown = true
-	default:
+		return g.rootCtx.Err()
 	}
 
-	if !canTransitionToStopping(dep.state, isShuttingDown) {
-		g.mu.Unlock()
-		// Return backward-compatible error codes for state machine validation
-		switch dep.state {
-		case DeploymentStatePending:
-			return &EventBusError{Code: "DEPLOYMENT_PENDING", Message: "Cannot undeploy pending deployment: " + deploymentID}
-		case DeploymentStateStopping, DeploymentStateStopped:
-			return &EventBusError{Code: "DEPLOYMENT_ALREADY_STOPPING", Message: "Deployment already stopping/stopped: " + deploymentID}
-		case DeploymentStateFailed:
-			return &EventBusError{Code: "DEPLOYMENT_ALREADY_FAILED", Message: "Deployment already failed: " + deploymentID}
-		default:
-			return &EventBusError{Code: "INVALID_STATE_TRANSITION", Message: "Invalid state for undeploy: " + deploymentID}
+	// Wait for stop result
+	select {
+	case err := <-reply:
+		if err != nil {
+			return err
 		}
+	case <-time.After(30 * time.Second):
+		return fmt.Errorf("stop timeout for deployment %s", deploymentID)
 	}
 
-	// Valid state transition: -> STOPPING
-	dep.state = DeploymentStateStopping
-	delete(g.deployments, deploymentID)
+	// Remove from map
+	g.mu.Lock()
+	delete(g.deployments, DeploymentID(deploymentID))
 	g.mu.Unlock()
 
-	// Stop verticle - framework handles blocking operations
-	// Single Stop() method - no need for AsyncStop
-	go func() {
-		if err := dep.verticle.Stop(dep.fluxorCtx); err != nil {
-			g.logger.Error(fmt.Sprintf("verticle stop failed for deployment %s: %v", deploymentID, err))
+	// Send undeploy command (cleanup)
+	undeployReply := make(chan error, 1)
+	select {
+	case dep.cmdChan <- deploymentCmd{action: "undeploy", reply: undeployReply, ctx: g.rootCtx}:
+		select {
+		case <-undeployReply:
+			// Wait for cleanup
+		case <-time.After(5 * time.Second):
+			// Timeout, but continue
 		}
-		// State machine transition: STOPPING -> STOPPED (terminal state)
-		dep.state = DeploymentStateStopped
-	}()
+	case <-time.After(5 * time.Second):
+		// Timeout, but continue
+	}
 
 	return nil
 }
@@ -289,65 +223,65 @@ func (g *gocmd) Close() error {
 		return nil
 	}
 	g.closed = true
-	deployments := make([]*deployment, 0, len(g.deployments))
+	deployments := make([]*Deployment, 0, len(g.deployments))
 	for _, dep := range g.deployments {
 		deployments = append(deployments, dep)
 	}
+	// Remove all from map immediately
+	for id := range g.deployments {
+		delete(g.deployments, id)
+	}
 	g.mu.Unlock()
 
-	// Cancel root context first to signal all goroutines to stop
-	// This will cause pending Start() calls to fail gracefully
 	g.rootCancel()
 
-	// Wait a bit for pending Start() calls to complete or fail
-	// This gives goroutines time to finish their Start() and update state
-	time.Sleep(100 * time.Millisecond)
-
-	// Undeploy all verticles (including any that are still PENDING)
-	// Stop all verticles concurrently and wait for completion
-	var stopWg sync.WaitGroup
+	// Stop all deployments
+	var wg sync.WaitGroup
 	for _, dep := range deployments {
-		stopWg.Add(1)
-		go func(d *deployment, id string) {
-			defer stopWg.Done()
-			// State machine transition: PENDING/STARTED -> STOPPING
-			// Mark as stopping and remove from map (need lock for this)
-			g.mu.Lock()
-			if d.state == DeploymentStatePending {
-				// PENDING -> STOPPING (allowed during shutdown)
-				d.state = DeploymentStateStopping
-			} else if d.state == DeploymentStateStarted {
-				// STARTED -> STOPPING (valid transition)
-				d.state = DeploymentStateStopping
+		wg.Add(1)
+		go func(d *Deployment) {
+			defer wg.Done()
+			// Send stop command
+			reply := make(chan error, 1)
+			select {
+			case d.cmdChan <- deploymentCmd{action: "stop", reply: reply, ctx: g.rootCtx}:
+				select {
+				case <-reply:
+					// Wait for stop
+				case <-time.After(5 * time.Second):
+					// Timeout
+				}
+			case <-time.After(5 * time.Second):
+				// Timeout
 			}
-			// Skip if already STOPPING or STOPPED (terminal states)
-			// Only delete if still in map (may have been deleted already)
-			if _, exists := g.deployments[id]; exists {
-				delete(g.deployments, id)
-			}
-			g.mu.Unlock()
 
-			// Stop verticle
-			if err := d.verticle.Stop(d.fluxorCtx); err != nil {
-				g.logger.Error(fmt.Sprintf("verticle stop failed for deployment %s: %v", id, err))
+			// Send undeploy command
+			undeployReply := make(chan error, 1)
+			select {
+			case d.cmdChan <- deploymentCmd{action: "undeploy", reply: undeployReply, ctx: g.rootCtx}:
+				select {
+				case <-undeployReply:
+					// Wait for cleanup
+				case <-time.After(5 * time.Second):
+					// Timeout
+				}
+			case <-time.After(5 * time.Second):
+				// Timeout
 			}
-			// State machine transition: STOPPING -> STOPPED (terminal state)
-			d.state = DeploymentStateStopped
-		}(dep, dep.id)
+		}(dep)
 	}
 
-	// Wait for all stop operations to complete with timeout
+	// Wait for all with timeout
 	done := make(chan struct{})
 	go func() {
-		stopWg.Wait()
+		wg.Wait()
 		close(done)
 	}()
 	select {
 	case <-done:
 		// All stops completed
-	case <-time.After(5 * time.Second):
-		// Timeout - log but continue with shutdown
-		g.logger.Info("Some verticles did not stop within timeout during Close()")
+	case <-time.After(10 * time.Second):
+		g.logger.Info("Some deployments did not stop within timeout during Close()")
 	}
 
 	// Close EventBus (its internal cancel is redundant but kept for defense-in-depth)
@@ -360,25 +294,7 @@ func (g *gocmd) Context() context.Context {
 	return g.rootCtx
 }
 
-// deployment represents a deployed verticle instance.
-//
-// Lifecycle:
-//   - Created in DeployVerticle with state PENDING
-//   - Transitions to STARTED on successful Start(), or FAILED on error
-//   - Transitions to STOPPING when UndeployVerticle is called
-//   - Transitions to STOPPED after Stop() completes
-//
-// Ownership:
-//   - fluxorCtx is valid for the lifetime of this deployment
-//   - After UndeployVerticle, the fluxorCtx should not be used by the verticle
-//   - The underlying context.Context is cancelled when GoCMD.Close() is called
-type deployment struct {
-	id        string
-	verticle  Verticle
-	fluxorCtx FluxorContext   // renamed from 'ctx' for clarity: this is FluxorContext, not context.Context
-	state     DeploymentState // tracks lifecycle state
-}
-
+// generateDeploymentID generates a unique deployment ID
 func generateDeploymentID() string {
 	return fmt.Sprintf("deployment.%s", generateUUID())
 }
