@@ -104,9 +104,10 @@ type Deployment struct {
 	state   atomic.Value       // stores DeploymentState (lock-free reads)
 	cmdChan chan deploymentCmd // channel for state transitions (race-free)
 
-	err  error
-	mu   sync.RWMutex  // protects err + other fields
-	done chan struct{} // closed when event loop exits
+	err           error
+	mu            sync.RWMutex  // protects err + other fields
+	done          chan struct{}  // closed when event loop exits
+	cmdChanClosed sync.Once      // ensures cmdChan is closed only once
 }
 
 // NewDeployment creates a new Deployment instance
@@ -157,6 +158,11 @@ func (d *Deployment) SetError(err error) {
 // IsValidTransition validates if a state transition is allowed
 // This function is exported for testing purposes
 func IsValidTransition(from, to DeploymentState) bool {
+	// UNDEPLOYED is a terminal state - no transitions allowed from it
+	if from == StateUndeployed {
+		return false
+	}
+
 	valid := map[DeploymentState][]DeploymentState{
 		StatePending:   {StateDeploying, StateFailed, StateUndeployed},
 		StateDeploying: {StateRunning, StateFailed},
@@ -182,6 +188,18 @@ func (d *Deployment) startEventLoop() {
 	go func() {
 		defer close(d.done)
 		for cmd := range d.cmdChan {
+			// Check context cancellation before processing command
+			if cmd.ctx != nil {
+				select {
+				case <-cmd.ctx.Done():
+					if cmd.reply != nil {
+						cmd.reply <- cmd.ctx.Err()
+					}
+					continue
+				default:
+				}
+			}
+
 			currentState := d.State()
 
 			switch cmd.action {
@@ -222,14 +240,50 @@ func (d *Deployment) startEventLoop() {
 				}
 
 			case "undeploy":
-				if !IsValidTransition(currentState, StateUndeployed) {
+				// Handle different states for undeploy
+				switch currentState {
+				case StateRunning:
+					// Must stop first before undeploying
+					d.setState(StateStopping)
+					err := d.Verticle.Stop(d.fluxorCtx)
+					if err != nil {
+						d.SetError(err)
+					}
+					d.setState(StateStopped)
+					// Fall through to cleanup
+
+				case StateStopped, StateFailed:
+					// Can proceed directly to cleanup
+					// These states are valid for undeploy
+
+				case StateUndeployed:
+					// Already undeployed, just return success
 					if cmd.reply != nil {
-						cmd.reply <- fmt.Errorf("invalid transition: %s → UNDEPLOYED", currentState)
+						cmd.reply <- nil
+					}
+					return
+
+				default:
+					// Invalid state for undeploy (e.g., PENDING, DEPLOYING, STOPPING)
+					if cmd.reply != nil {
+						cmd.reply <- fmt.Errorf("cannot undeploy from state: %s", currentState)
+					}
+					continue
+				}
+
+				// Final cleanup - transition to UNDEPLOYED
+				// At this point state should be STOPPED or FAILED
+				if !IsValidTransition(d.State(), StateUndeployed) {
+					if cmd.reply != nil {
+						cmd.reply <- fmt.Errorf("invalid transition: %s → UNDEPLOYED", d.State())
 					}
 					continue
 				}
 				d.setState(StateUndeployed)
-				close(d.cmdChan) // stop event loop
+				// Safely close cmdChan using sync.Once to prevent race conditions
+				d.cmdChanClosed.Do(func() {
+					close(d.cmdChan)
+				})
 				if cmd.reply != nil {
 					cmd.reply <- nil
 				}

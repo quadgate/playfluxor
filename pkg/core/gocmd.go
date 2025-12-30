@@ -160,43 +160,31 @@ func (g *gocmd) UndeployVerticle(deploymentID string) error {
 		return &EventBusError{Code: "DEPLOYMENT_NOT_FOUND", Message: "Deployment not found: " + deploymentID}
 	}
 
-	// Send stop command
-	reply := make(chan error, 1)
-	select {
-	case dep.cmdChan <- deploymentCmd{action: "stop", reply: reply, ctx: g.rootCtx}:
-		// Command sent
-	case <-g.rootCtx.Done():
-		return g.rootCtx.Err()
-	}
-
-	// Wait for stop result
-	select {
-	case err := <-reply:
-		if err != nil {
-			return err
-		}
-	case <-time.After(30 * time.Second):
-		return fmt.Errorf("stop timeout for deployment %s", deploymentID)
-	}
-
-	// Remove from map
-	g.mu.Lock()
-	delete(g.deployments, DeploymentID(deploymentID))
-	g.mu.Unlock()
-
-	// Send undeploy command (cleanup)
+	// Send undeploy command (will handle stop if needed)
+	// The undeploy action in event loop will automatically stop if RUNNING
 	undeployReply := make(chan error, 1)
 	select {
 	case dep.cmdChan <- deploymentCmd{action: "undeploy", reply: undeployReply, ctx: g.rootCtx}:
+		// Command sent, wait for result
 		select {
-		case <-undeployReply:
-			// Wait for cleanup
-		case <-time.After(5 * time.Second):
-			// Timeout, but continue
+		case err := <-undeployReply:
+			if err != nil {
+				return err
+			}
+		case <-time.After(35 * time.Second):
+			// Timeout (30s for stop + 5s buffer)
+			// Continue to remove from map even on timeout
 		}
+	case <-g.rootCtx.Done():
+		return g.rootCtx.Err()
 	case <-time.After(5 * time.Second):
-		// Timeout, but continue
+		// Channel might be closed or blocked, continue to cleanup
 	}
+
+	// Remove from map AFTER undeploy completes (or times out)
+	g.mu.Lock()
+	delete(g.deployments, DeploymentID(deploymentID))
+	g.mu.Unlock()
 
 	return nil
 }
@@ -233,40 +221,25 @@ func (g *gocmd) Close() error {
 	}
 	g.mu.Unlock()
 
-	g.rootCancel()
-
-	// Stop all deployments
+	// Undeploy all deployments BEFORE canceling context
+	// The undeploy action will automatically stop if RUNNING
 	var wg sync.WaitGroup
 	for _, dep := range deployments {
 		wg.Add(1)
 		go func(d *Deployment) {
 			defer wg.Done()
-			// Send stop command
-			reply := make(chan error, 1)
-			select {
-			case d.cmdChan <- deploymentCmd{action: "stop", reply: reply, ctx: g.rootCtx}:
-				select {
-				case <-reply:
-					// Wait for stop
-				case <-time.After(5 * time.Second):
-					// Timeout
-				}
-			case <-time.After(5 * time.Second):
-				// Timeout
-			}
-
-			// Send undeploy command
+			// Send undeploy command (will handle stop if needed)
 			undeployReply := make(chan error, 1)
 			select {
 			case d.cmdChan <- deploymentCmd{action: "undeploy", reply: undeployReply, ctx: g.rootCtx}:
 				select {
 				case <-undeployReply:
 					// Wait for cleanup
-				case <-time.After(5 * time.Second):
-					// Timeout
+				case <-time.After(35 * time.Second):
+					// Timeout (30s for stop + 5s buffer)
 				}
 			case <-time.After(5 * time.Second):
-				// Timeout
+				// Channel might be closed or blocked, continue
 			}
 		}(dep)
 	}
@@ -279,10 +252,14 @@ func (g *gocmd) Close() error {
 	}()
 	select {
 	case <-done:
-		// All stops completed
-	case <-time.After(10 * time.Second):
-		g.logger.Info("Some deployments did not stop within timeout during Close()")
+		// All undeploys completed
+	case <-time.After(40 * time.Second):
+		// Increased timeout to match undeploy timeout
+		g.logger.Info("Some deployments did not undeploy within timeout during Close()")
 	}
+
+	// Cancel root context after undeploy attempts
+	g.rootCancel()
 
 	// Close EventBus (its internal cancel is redundant but kept for defense-in-depth)
 	return g.eventBus.Close()
