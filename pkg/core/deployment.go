@@ -106,8 +106,8 @@ type Deployment struct {
 
 	err           error
 	mu            sync.RWMutex  // protects err + other fields
-	done          chan struct{}  // closed when event loop exits
-	cmdChanClosed sync.Once      // ensures cmdChan is closed only once
+	done          chan struct{} // closed when event loop exits
+	cmdChanClosed sync.Once     // ensures cmdChan is closed only once
 }
 
 // NewDeployment creates a new Deployment instance
