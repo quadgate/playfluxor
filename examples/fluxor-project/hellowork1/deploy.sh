@@ -3,7 +3,7 @@
 # Deploy script for hellowork1 service
 # Usage: ./deploy.sh
 
-SERVER="194.233.73.36"
+SERVER=""
 USER=""
 PASSWORD=""
 SERVICE_DIR="/opt/hellowork1"
