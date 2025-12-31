@@ -74,6 +74,12 @@ func NewRuntime(ctx context.Context) Runtime {
 	}
 }
 
+// NewVerticleRuntime creates a new runtime instance with background context
+// This is a convenience function for simple verticle deployments
+func NewVerticleRuntime() Runtime {
+	return NewRuntime(context.Background())
+}
+
 func (r *runtime) Start(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

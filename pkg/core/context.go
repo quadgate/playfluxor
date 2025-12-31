@@ -43,12 +43,8 @@ type gocmdContext struct {
 	config map[string]interface{}
 }
 
-// newFluxorContext creates a new FluxorContext wrapping the given context.Context.
-// This is an internal function - renamed from 'newContext' for clarity.
-//
-// Parameters:
-//   - goCtx: the Go context.Context to wrap (typically from GoCMD.rootCtx)
-//   - gocmd: the GoCMD instance for accessing EventBus and deploying verticles
+// newFluxorContext creates a FluxorContext from Go context.Context and GoCMD.
+// Internal function - creates gocmdContext implementation.
 func newFluxorContext(goCtx context.Context, gocmd GoCMD) FluxorContext {
 	if goCtx == nil {
 		// Fail-fast: context cannot be nil

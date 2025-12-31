@@ -106,8 +106,8 @@ type Deployment struct {
 
 	err           error
 	mu            sync.RWMutex  // protects err + other fields
-	done          chan struct{}  // closed when event loop exits
-	cmdChanClosed sync.Once      // ensures cmdChan is closed only once
+	done          chan struct{} // closed when event loop exits
+	cmdChanClosed sync.Once     // ensures cmdChan is closed only once
 }
 
 // NewDeployment creates a new Deployment instance
@@ -211,16 +211,21 @@ func (d *Deployment) startEventLoop() {
 					continue
 				}
 				d.setState(StateDeploying)
-				err := d.Verticle.Start(d.fluxorCtx)
-				if err != nil {
-					d.setState(StateFailed)
-					d.SetError(err)
-				} else {
-					d.setState(StateRunning)
-				}
+				// Reply immediately to avoid timeout for blocking Start() operations
+				// Start() may block (e.g., server.Start()), so we don't wait for it
 				if cmd.reply != nil {
-					cmd.reply <- err
+					cmd.reply <- nil
 				}
+				// Start verticle in goroutine to allow blocking operations
+				go func() {
+					err := d.Verticle.Start(d.fluxorCtx)
+					if err != nil {
+						d.setState(StateFailed)
+						d.SetError(err)
+					} else {
+						d.setState(StateRunning)
+					}
+				}()
 
 			case "stop":
 				if !IsValidTransition(currentState, StateStopping) {

@@ -111,17 +111,29 @@ func (m *MainVerticle) DeployVerticle(v core.Verticle) (string, error) {
 // Start blocks until SIGINT/SIGTERM then stops the app.
 func (m *MainVerticle) Start() error {
 	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	// On Windows, os.Interrupt may not work, so we also listen for SIGTERM
+	// On Unix, both os.Interrupt (Ctrl+C) and SIGTERM work
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(sig)
 
+	logger := core.NewDefaultLogger()
+	logger.Info("Application started - press Ctrl+C to shutdown")
+	
 	<-sig
+	logger.Info("Shutdown signal received, stopping application...")
 	return m.Stop()
 }
 
 // Stop gracefully shuts down: cancels root context and closes GoCMD (undeploys verticles).
 func (m *MainVerticle) Stop() error {
+	logger := core.NewDefaultLogger()
+	logger.Info("Shutting down application...")
 	m.cancel()
-	return m.gocmd.Close()
+	err := m.gocmd.Close()
+	if err == nil {
+		logger.Info("Application shutdown complete")
+	}
+	return err
 }
 
 // configInjectedVerticle injects the app config into the FluxorContext before calling Start/Stop.

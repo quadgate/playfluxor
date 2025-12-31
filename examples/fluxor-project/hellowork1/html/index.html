@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.app.title}}</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .container {
+            text-align: center;
+            background: white;
+            padding: 3rem;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+        h1 {
+            color: #667eea;
+            margin-bottom: 1rem;
+        }
+        p {
+            color: #666;
+            font-size: 1.1rem;
+            margin: 0.5rem 0;
+        }
+        .info {
+            background: #f5f5f5;
+            padding: 1rem;
+            border-radius: 5px;
+            margin-top: 1rem;
+        }
+        .status {
+            color: #28a745;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>{{.app.title}}</h1>
+        <p>Your HTTP server is running successfully.</p>
+        <p style="color: #28a745; font-weight: bold;">🔥 Hot Reload Test: This text was added AFTER server started!</p>
+        <div class="info">
+            <p><strong>Service:</strong> {{.service.name}}</p>
+            {{if .status}}
+            <p><strong>Status:</strong> <span class="status">{{.status}}</span></p>
+            {{end}}
+            <p><strong>Timestamp:</strong> {{.timestamp}}</p>
+            <p><strong>Port:</strong> {{.service.port}}</p>
+        </div>
+    </div>
+</body>
+</html>
+
