@@ -5,6 +5,7 @@ go 1.24.0
 require (
 	github.com/fluxorio/fluxor v0.0.0
 	github.com/quadgatefoundation/fluxor/examples/fluxor-project/api-gateway v0.0.0
+	github.com/quadgatefoundation/fluxor/examples/fluxor-project/flox-service v0.0.0
 	github.com/quadgatefoundation/fluxor/examples/fluxor-project/payment-service v0.0.0
 )
 
@@ -27,6 +28,8 @@ require (
 replace github.com/quadgatefoundation/fluxor/examples/fluxor-project/common => ../common
 
 replace github.com/quadgatefoundation/fluxor/examples/fluxor-project/api-gateway => ../api-gateway
+
+replace github.com/quadgatefoundation/fluxor/examples/fluxor-project/flox-service => ../flox-service
 
 replace github.com/quadgatefoundation/fluxor/examples/fluxor-project/payment-service => ../payment-service
 

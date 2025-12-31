@@ -9,6 +9,7 @@ import (
 	"github.com/fluxorio/fluxor/pkg/fluxor"
 
 	apigw "github.com/quadgatefoundation/fluxor/examples/fluxor-project/api-gateway/verticles"
+	flox "github.com/quadgatefoundation/fluxor/examples/fluxor-project/flox-service/verticles"
 	pay "github.com/quadgatefoundation/fluxor/examples/fluxor-project/payment-service/verticles"
 )
 
@@ -54,11 +55,17 @@ func main() {
 		logger.Info("Payment Service verticle deployed successfully")
 	}
 
+	logger.Info("Deploying Flox Service verticle...")
+	_, err = app.DeployVerticle(flox.NewFloxVerticle())
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to deploy Flox Service verticle: %v", err))
+	} else {
+		logger.Info("Flox Service verticle deployed successfully")
+	}
+
 	logger.Info("Starting application...")
 	if err := app.Start(); err != nil {
 		logger.Error(fmt.Sprintf("Failed to start application: %v", err))
 		os.Exit(1)
 	}
-
-	logger.Info("All-in-one server started successfully!")
 }
