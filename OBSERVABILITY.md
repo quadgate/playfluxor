@@ -318,18 +318,18 @@ router.GETFast("/ready", health.ReadyHandler())
 
 ```go
 import (
-    "github.com/fluxorio/fluxor/pkg/db"
+    "github.com/fluxorio/fluxor/pkg/datanas"
     "github.com/fluxorio/fluxor/pkg/web/health"
 )
 
 // Create database pool
-pool, _ := db.NewPool(db.DefaultPoolConfig("postgres://...", "postgres"))
+pool, _ := datanas.NewPool(datanas.DefaultPoolConfig("postgres://...", "postgres"))
 
 // Register health check
 health.Register("database", health.DatabaseCheck(pool))
 
 // Or use DatabaseComponent
-component := db.NewDatabaseComponent(db.DefaultPoolConfig("postgres://...", "postgres"))
+component := datanas.NewDatabaseComponent(datanas.DefaultPoolConfig("postgres://...", "postgres"))
 health.Register("database", health.DatabaseComponentCheck(component))
 ```
 

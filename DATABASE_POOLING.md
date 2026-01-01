@@ -219,16 +219,16 @@ func GetUsers(db *sqlx.DB) ([]User, error) {
 
 ## 4. Fluxor Integration - Premium Pattern
 
-Fluxor cung cấp package `pkg/db` với connection pooling tích hợp sẵn!
+Fluxor cung cấp package `pkg/datanas` với connection pooling tích hợp sẵn!
 
 ### Sử dụng DatabaseComponent (Đã có sẵn!)
 
 ```go
-import "github.com/fluxorio/fluxor/pkg/db"
+import "github.com/fluxorio/fluxor/pkg/datanas"
 
 // Tạo database component với pooling
-component := db.NewDatabaseComponent(
-    db.DefaultPoolConfig(
+component := datanas.NewDatabaseComponent(
+    datanas.DefaultPoolConfig(
         "postgres://user:pass@localhost/dbname",
         "postgres",
     ),
@@ -244,30 +244,30 @@ func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
 rows, err := component.Query(ctx.Context(), "SELECT * FROM users")
 ```
 
-**Package `pkg/db` đã implement đầy đủ:**
+**Package `pkg/datanas` đã implement đầy đủ:**
 - ✅ `Pool` - Connection pool (giống HikariDataSource)
 - ✅ `PoolConfig` - Configuration (giống HikariConfig)
 - ✅ `DatabaseComponent` - Premium Pattern integration
 - ✅ Pool statistics và monitoring
 - ✅ Full context support
 
-Xem chi tiết: `pkg/db/README.md`
+Xem chi tiết: `pkg/datanas/README.md`
 
-### Sử dụng trong Service (Package `pkg/db`)
+### Sử dụng trong Service (Package `pkg/datanas`)
 
 ```go
-import "github.com/fluxorio/fluxor/pkg/db"
+import "github.com/fluxorio/fluxor/pkg/datanas"
 
 type UserService struct {
     *core.BaseService
-    db *db.DatabaseComponent
+    db *datanas.DatabaseComponent
 }
 
 func NewUserService() *UserService {
     return &UserService{
         BaseService: core.NewBaseService("user-service", "user.service"),
-        db: db.NewDatabaseComponent(
-            db.DefaultPoolConfig(
+        db: datanas.NewDatabaseComponent(
+            datanas.DefaultPoolConfig(
                 "postgres://user:pass@localhost/db",
                 "postgres",
             ),
@@ -511,26 +511,26 @@ conn, err := db.Conn(context.Background())
 
 ## 9. Fluxor Premium Pattern Example
 
-Complete example với connection pooling (sử dụng package `pkg/db`):
+Complete example với connection pooling (sử dụng package `pkg/datanas`):
 
 ```go
 package main
 
 import (
     "github.com/fluxorio/fluxor/pkg/core"
-    "github.com/fluxorio/fluxor/pkg/db"
+    "github.com/fluxorio/fluxor/pkg/datanas"
 )
 
 type UserService struct {
     *core.BaseService
-    db *db.DatabaseComponent
+    db *datanas.DatabaseComponent
 }
 
 func NewUserService() *UserService {
     return &UserService{
         BaseService: core.NewBaseService("user-service", "user.service"),
-        db: db.NewDatabaseComponent(
-            db.DefaultPoolConfig(
+        db: datanas.NewDatabaseComponent(
+            datanas.DefaultPoolConfig(
                 "postgres://user:pass@localhost/db",
                 "postgres",
             ),

@@ -61,7 +61,7 @@ A fully-functional enterprise-grade microservice that showcases:
 - **Features**: Configurable, production-ready defaults
 
 #### ✅ Database Connection Pooling
-- **Implementation**: `pkg/db/`
+- **Implementation**: `pkg/datanas/`
 - **Features**:
   - HikariCP-equivalent pooling
   - Connection lifecycle management

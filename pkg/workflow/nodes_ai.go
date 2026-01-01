@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -66,8 +67,316 @@ func AINodeHandler(ctx context.Context, input *NodeInput) (*NodeOutput, error) {
 	// Determine endpoint
 	endpoint := getProviderEndpoint(provider, model)
 
-	// Build request payload (OpenAI-compatible format)
+	// Build request payload - provider-specific format
 	var requestBody map[string]interface{}
+	
+	// Handle Gemini separately due to different API format
+	if provider == "gemini" {
+		requestBody = buildGeminiRequest(input, model)
+	} else {
+		requestBody = buildOpenAICompatibleRequest(input, model, provider, endpoint)
+	}
+	
+	// Marshal request body
+	jsonBody, err := json.Marshal(requestBody)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	// Create HTTP request
+	reqCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	requestURL := baseURL + endpoint
+	
+	// For Gemini, add API key as query parameter (properly URL encoded)
+	if provider == "gemini" {
+		separator := "?"
+		if strings.Contains(requestURL, "?") {
+			separator = "&"
+		}
+		requestURL += separator + "key=" + url.QueryEscape(apiKey)
+	}
+	
+	req, err := http.NewRequestWithContext(reqCtx, "POST", requestURL, bytes.NewReader(jsonBody))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	// Set headers based on provider (Gemini doesn't use Authorization header)
+	req.Header.Set("Content-Type", "application/json")
+	if provider != "gemini" {
+		setProviderHeaders(req, provider, apiKey)
+	}
+
+	// Execute request
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("ai request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Read response
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response: %w", err)
+	}
+
+	// Check for errors
+	if resp.StatusCode != http.StatusOK {
+		var errorResp map[string]interface{}
+		if err := json.Unmarshal(respBody, &errorResp); err == nil {
+			if errorMsg, ok := errorResp["error"].(map[string]interface{}); ok {
+				if message, ok := errorMsg["message"].(string); ok {
+					return nil, fmt.Errorf("ai API error: %s", message)
+				}
+			}
+		}
+		return nil, fmt.Errorf("ai API error: status %d, body: %s", resp.StatusCode, string(respBody))
+	}
+
+	// Parse response
+	var responseData map[string]interface{}
+	if err := json.Unmarshal(respBody, &responseData); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+
+	// Extract text from response (provider-specific)
+	extractText := true
+	if et, ok := input.Config["extractText"].(bool); ok {
+		extractText = et
+	}
+
+	responseField := "response"
+	if rf, ok := input.Config["responseField"].(string); ok && rf != "" {
+		responseField = rf
+	}
+
+	output := make(map[string]interface{})
+	if data, ok := input.Data.(map[string]interface{}); ok {
+		for k, v := range data {
+			output[k] = v
+		}
+	}
+
+	if extractText {
+		if provider == "gemini" {
+			// Gemini response format: candidates[0].content.parts[0].text
+			if candidates, ok := responseData["candidates"].([]interface{}); ok && len(candidates) > 0 {
+				if candidate, ok := candidates[0].(map[string]interface{}); ok {
+					if content, ok := candidate["content"].(map[string]interface{}); ok {
+						if parts, ok := content["parts"].([]interface{}); ok && len(parts) > 0 {
+							if part, ok := parts[0].(map[string]interface{}); ok {
+								if text, ok := part["text"].(string); ok {
+									output[responseField] = text
+								}
+							}
+						}
+					}
+				}
+			}
+		} else {
+			// OpenAI-compatible format: choices[0].message.content or choices[0].text
+			if choices, ok := responseData["choices"].([]interface{}); ok && len(choices) > 0 {
+				if choice, ok := choices[0].(map[string]interface{}); ok {
+					if message, ok := choice["message"].(map[string]interface{}); ok {
+						if content, ok := message["content"].(string); ok {
+							output[responseField] = content
+						}
+					} else if text, ok := choice["text"].(string); ok {
+						output[responseField] = text
+					}
+				}
+			}
+		}
+	}
+
+	// Include full response
+	output["_ai_response"] = responseData
+	if usage, ok := responseData["usage"]; ok {
+		output["_ai_usage"] = usage
+	}
+	output["_ai_provider"] = provider
+
+	return &NodeOutput{Data: output}, nil
+}
+
+// buildOpenAICompatibleRequest builds request for OpenAI-compatible providers
+func buildOpenAICompatibleRequest(input *NodeInput, model, provider, endpoint string) map[string]interface{} {
+	var requestBody map[string]interface{}
+
+	if messages, ok := input.Config["messages"].([]interface{}); ok && len(messages) > 0 {
+		// Chat completions format
+		requestBody = map[string]interface{}{
+			"model": model,
+		}
+
+		// Process messages with templating
+		processedMessages := make([]map[string]interface{}, 0, len(messages))
+		for _, msg := range messages {
+			if msgMap, ok := msg.(map[string]interface{}); ok {
+				processedMsg := make(map[string]interface{})
+				for k, v := range msgMap {
+					if str, ok := v.(string); ok {
+						processedMsg[k] = processOpenAITemplate(str, input.Data)
+					} else {
+						processedMsg[k] = v
+					}
+				}
+				processedMessages = append(processedMessages, processedMsg)
+			}
+		}
+		requestBody["messages"] = processedMessages
+	} else {
+		// Get prompt
+		var promptText string
+		if prompt, ok := input.Config["prompt"]; ok {
+			switch p := prompt.(type) {
+			case string:
+				promptText = processOpenAITemplate(p, input.Data)
+			case map[string]interface{}:
+				if text, ok := p["text"].(string); ok {
+					promptText = processOpenAITemplate(text, input.Data)
+				} else {
+					promptText = fmt.Sprintf("%v", p)
+				}
+			default:
+				promptText = fmt.Sprintf("%v", prompt)
+			}
+		} else {
+			// Use input data as prompt
+			if data, ok := input.Data.(map[string]interface{}); ok {
+				if text, ok := data["text"].(string); ok {
+					promptText = text
+				} else if text, ok := data["prompt"].(string); ok {
+					promptText = text
+				} else if message, ok := data["message"].(string); ok {
+					promptText = message
+				} else {
+					promptText = fmt.Sprintf("%v", input.Data)
+				}
+			} else {
+				promptText = fmt.Sprintf("%v", input.Data)
+			}
+		}
+
+		requestBody = map[string]interface{}{
+			"model": model,
+		}
+
+		if endpoint == "/chat/completions" || provider == "cursor" {
+			// Chat format
+			requestBody["messages"] = []map[string]interface{}{
+				{
+					"role":    "user",
+					"content": promptText,
+				},
+			}
+		} else {
+			// Text completion format
+			requestBody["prompt"] = promptText
+		}
+	}
+
+	// Add optional parameters
+	if temp, ok := input.Config["temperature"].(float64); ok {
+		requestBody["temperature"] = temp
+	} else {
+		requestBody["temperature"] = 1.0
+	}
+
+	if maxTokens, ok := input.Config["maxTokens"].(float64); ok {
+		requestBody["max_tokens"] = int(maxTokens)
+	} else if maxTokens, ok := input.Config["maxTokens"].(int); ok {
+		requestBody["max_tokens"] = maxTokens
+	} else {
+		requestBody["max_tokens"] = 1000
+	}
+
+	if topP, ok := input.Config["topP"].(float64); ok {
+		requestBody["top_p"] = topP
+	} else {
+		requestBody["top_p"] = 1.0
+	}
+
+	return requestBody
+}
+
+// buildGeminiRequest builds request for Gemini API
+func buildGeminiRequest(input *NodeInput, model string) map[string]interface{} {
+	requestBody := map[string]interface{}{}
+
+	// Get prompt text
+	var promptText string
+	if prompt, ok := input.Config["prompt"]; ok {
+		switch p := prompt.(type) {
+		case string:
+			promptText = processOpenAITemplate(p, input.Data)
+		case map[string]interface{}:
+			if text, ok := p["text"].(string); ok {
+				promptText = processOpenAITemplate(text, input.Data)
+			} else {
+				promptText = fmt.Sprintf("%v", p)
+			}
+		default:
+			promptText = fmt.Sprintf("%v", prompt)
+		}
+	} else {
+		// Use input data as prompt
+		if data, ok := input.Data.(map[string]interface{}); ok {
+			if text, ok := data["text"].(string); ok {
+				promptText = text
+			} else if text, ok := data["prompt"].(string); ok {
+				promptText = text
+			} else if message, ok := data["message"].(string); ok {
+				promptText = message
+			} else {
+				promptText = fmt.Sprintf("%v", input.Data)
+			}
+		} else {
+			promptText = fmt.Sprintf("%v", input.Data)
+		}
+	}
+
+	// Gemini uses contents array with parts
+	requestBody["contents"] = []map[string]interface{}{
+		{
+			"parts": []map[string]interface{}{
+				{
+					"text": promptText,
+				},
+			},
+		},
+	}
+
+	// Add generation config (Gemini-specific parameters)
+	generationConfig := map[string]interface{}{}
+	
+	if temp, ok := input.Config["temperature"].(float64); ok {
+		generationConfig["temperature"] = temp
+	} else {
+		generationConfig["temperature"] = 1.0
+	}
+
+	if maxTokens, ok := input.Config["maxTokens"].(float64); ok {
+		generationConfig["maxOutputTokens"] = int(maxTokens)
+	} else if maxTokens, ok := input.Config["maxTokens"].(int); ok {
+		generationConfig["maxOutputTokens"] = maxTokens
+	} else {
+		generationConfig["maxOutputTokens"] = 1000
+	}
+
+	if topP, ok := input.Config["topP"].(float64); ok {
+		generationConfig["topP"] = topP
+	} else {
+		generationConfig["topP"] = 1.0
+	}
+
+	requestBody["generationConfig"] = generationConfig
+
+	return requestBody
+}
 
 	if messages, ok := input.Config["messages"].([]interface{}); ok && len(messages) > 0 {
 		// Chat completions format
@@ -265,6 +574,8 @@ func getProviderBaseURL(provider string) string {
 		return "https://api.openai.com/v1" // Default, can be overridden
 	case "anthropic":
 		return "https://api.anthropic.com/v1"
+	case "gemini":
+		return "https://generativelanguage.googleapis.com/v1"
 	case "custom":
 		return "" // Must be provided in config
 	default:
@@ -282,6 +593,9 @@ func getProviderEndpoint(provider, model string) string {
 		return "/completions"
 	case "anthropic":
 		return "/messages"
+	case "gemini":
+		// Gemini uses model name in the endpoint path
+		return fmt.Sprintf("/models/%s:generateContent", model)
 	default:
 		return "/chat/completions"
 	}
@@ -296,6 +610,8 @@ func getProviderDefaultModel(provider string) string {
 		return "gpt-4" // Cursor typically uses GPT-4
 	case "anthropic":
 		return "claude-3-sonnet-20240229"
+	case "gemini":
+		return "gemini-1.5-flash"
 	default:
 		return "gpt-3.5-turbo"
 	}
@@ -310,6 +626,8 @@ func getProviderEnvVar(provider string) string {
 		return "CURSOR_API_KEY" // or OPENAI_API_KEY if using OpenAI-compatible
 	case "anthropic":
 		return "ANTHROPIC_API_KEY"
+	case "gemini":
+		return "GEMINI_API_KEY"
 	default:
 		return "AI_API_KEY"
 	}

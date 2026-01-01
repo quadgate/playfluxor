@@ -255,7 +255,7 @@ A simple Fluxor application starter template.
 
 - Add more verticles in separate files (see ` + "`verticles/`" + ` directory pattern)
 - Create event contracts in ` + "`contracts/`" + ` directory
-- Add database connections using ` + "`pkg/db`" + `
+- Add database connections using ` + "`pkg/datanas`" + `
 - Add middleware for authentication, logging, etc.
 
 ## Resources

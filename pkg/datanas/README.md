@@ -1,6 +1,6 @@
 # Database Package - Connection Pooling (HikariCP Equivalent)
 
-Package `db` provides database connection pooling for Fluxor, similar to HikariCP in Java.
+Package `datanas` provides database connection pooling for Fluxor, similar to HikariCP in Java.
 
 ## Features
 
@@ -15,16 +15,16 @@ Package `db` provides database connection pooling for Fluxor, similar to HikariC
 ### Basic Pool Usage
 
 ```go
-import "github.com/fluxorio/fluxor/pkg/db"
+import "github.com/fluxorio/fluxor/pkg/datanas"
 
 // Create pool configuration (similar to HikariConfig)
-config := db.DefaultPoolConfig(
+config := datanas.DefaultPoolConfig(
     "postgres://user:pass@localhost/dbname",
     "postgres",
 )
 
 // Create pool (similar to HikariDataSource)
-pool, err := db.NewPool(config)
+pool, err := datanas.NewPool(config)
 if err != nil {
     log.Fatal(err)
 }
@@ -40,19 +40,19 @@ rows, err := pool.Query(ctx, "SELECT * FROM users")
 ```go
 import (
     "github.com/fluxorio/fluxor/pkg/core"
-    "github.com/fluxorio/fluxor/pkg/db"
+    "github.com/fluxorio/fluxor/pkg/datanas"
 )
 
 type UserService struct {
     *core.BaseService
-    db *db.DatabaseComponent
+    db *datanas.DatabaseComponent
 }
 
 func NewUserService() *UserService {
     return &UserService{
         BaseService: core.NewBaseService("user-service", "user.service"),
-        db: db.NewDatabaseComponent(
-            db.DefaultPoolConfig(
+        db: datanas.NewDatabaseComponent(
+            datanas.DefaultPoolConfig(
                 "postgres://user:pass@localhost/dbname",
                 "postgres",
             ),
@@ -95,7 +95,7 @@ func (s *UserService) doHandleRequest(ctx core.FluxorContext, msg core.Message) 
 ### PoolConfig (HikariCP-like)
 
 ```go
-config := db.PoolConfig{
+config := datanas.PoolConfig{
     DSN:             "postgres://user:pass@localhost/dbname",
     DriverName:      "postgres",
     MaxOpenConns:    25,              // maximumPoolSize
@@ -109,7 +109,7 @@ config := db.PoolConfig{
 
 ```go
 // HikariCP-like defaults
-config := db.DefaultPoolConfig(dsn, "postgres")
+config := datanas.DefaultPoolConfig(dsn, "postgres")
 // MaxOpenConns: 25
 // MaxIdleConns: 5
 // ConnMaxLifetime: 5 minutes
@@ -122,7 +122,7 @@ config := db.DefaultPoolConfig(dsn, "postgres")
 
 ```go
 // Create pool
-pool, err := db.NewPool(config)
+pool, err := datanas.NewPool(config)
 
 // Get underlying *sql.DB
 db := pool.DB()
@@ -150,7 +150,7 @@ err := pool.Close()
 
 ```go
 // Create component
-component := db.NewDatabaseComponent(config)
+component := datanas.NewDatabaseComponent(config)
 
 // Lifecycle (Premium Pattern)
 component.Start(ctx)

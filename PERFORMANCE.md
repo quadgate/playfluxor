@@ -179,7 +179,7 @@ config := web.FastHTTPServerConfig{
 
 ```go
 // Default configuration
-dbConfig := db.PoolConfig{
+dbConfig := datanas.PoolConfig{
     MaxOpenConns:    100,
     MaxIdleConns:    10,
     ConnMaxLifetime: 5 * time.Minute,
@@ -187,7 +187,7 @@ dbConfig := db.PoolConfig{
 }
 
 // High load configuration
-dbConfig := db.PoolConfig{
+dbConfig := datanas.PoolConfig{
     MaxOpenConns:    200,   // Increased for high concurrency
     MaxIdleConns:    50,    // More idle connections
     ConnMaxLifetime: 30 * time.Minute,

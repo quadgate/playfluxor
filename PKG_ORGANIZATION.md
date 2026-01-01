@@ -50,7 +50,7 @@ Mỗi package có **một trách nhiệm duy nhất**:
 - `pkg/web` → HTTP server, routing, middleware
 - `pkg/workflow` → Workflow orchestration
 - `pkg/observability` → Metrics, tracing, logging
-- `pkg/db` → Database connection pooling
+- `pkg/datanas` → Database connection pooling
 
 **Ví dụ:**
 ```go
@@ -215,7 +215,7 @@ graph TD
     Web[pkg/web<br/>Depends: core]
     Workflow[pkg/workflow<br/>Depends: core]
     Observability[pkg/observability<br/>Depends: core]
-    DB[pkg/db<br/>Depends: core]
+    DB[pkg/datanas<br/>Depends: core]
     Fluxor[pkg/fluxor<br/>Depends: core, web]
     Lite[pkg/lite<br/>Acyclic minimal]
     
@@ -248,10 +248,10 @@ graph TD
 3. **Keep packages focused**
    ```go
    // Good: Single responsibility
-   pkg/db/pool.go  // Only database pooling
+   pkg/datanas/pool.go  // Only database pooling
    
    // Bad: Multiple responsibilities
-   pkg/db/pool_and_cache.go  // Mixing concerns
+   pkg/datanas/pool_and_cache.go  // Mixing concerns
    ```
 
 4. **Document public APIs**

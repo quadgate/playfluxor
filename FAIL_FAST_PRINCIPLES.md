@@ -244,7 +244,7 @@ func (s *Server) HandleRequest(ctx *RequestCtx) {
 
 ### Example 1: Database Pool Configuration Validation
 
-**Location**: `pkg/db/pool.go`
+**Location**: `pkg/datanas/pool.go`
 
 ```go
 func NewPool(config PoolConfig) (*Pool, error) {
@@ -375,7 +375,7 @@ func (s *FastHTTPServer) handleRequest(ctx *fasthttp.RequestCtx) {
 
 ### Example 5: Nil Pointer Checks
 
-**Location**: `pkg/db/pool.go`
+**Location**: `pkg/datanas/pool.go`
 
 ```go
 func (p *Pool) Query(ctx context.Context, query string) (*Rows, error) {

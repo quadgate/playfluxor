@@ -439,7 +439,7 @@ router.UseFast(security.RateLimit(security.RateLimitConfig{
 
 #### 1. Database Connection Pooling
 **Status**: ✅ **Implemented**  
-**Location**: `pkg/database/pool.go`
+**Location**: `pkg/datanas/pool.go`
 
 **Features**:
 - HikariCP-equivalent connection pooling
@@ -450,9 +450,9 @@ router.UseFast(security.RateLimit(security.RateLimitConfig{
 
 **Usage**:
 ```go
-import "github.com/fluxorio/fluxor/pkg/database"
+import "github.com/fluxorio/fluxor/pkg/datanas"
 
-pool := database.NewPool(database.PoolConfig{
+pool := datanas.NewPool(datanas.PoolConfig{
     MaxConnections: 10,
     MinConnections: 2,
     MaxLifetime:   30 * time.Minute,
@@ -827,7 +827,7 @@ app.Start() // Automatically handles graceful shutdown
 
 #### 2. Connection Pooling
 **Status**: ✅ **Implemented**  
-**Location**: `pkg/database/pool.go`
+**Location**: `pkg/datanas/pool.go`
 
 **Features**:
 - HTTP client pooling

@@ -1,23 +1,23 @@
-package db_test
+package datanas_test
 
 import (
 	"context"
 	"database/sql"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/db"
+	"github.com/fluxorio/fluxor/pkg/datanas"
 )
 
 // ExampleNewPool demonstrates creating a connection pool (HikariCP-like)
 func ExampleNewPool() {
 	// Create pool configuration (similar to HikariConfig)
-	config := db.DefaultPoolConfig(
+	config := datanas.DefaultPoolConfig(
 		"postgres://user:pass@localhost/dbname",
 		"postgres",
 	)
 
 	// Create pool (similar to HikariDataSource)
-	pool, err := db.NewPool(config)
+	pool, err := datanas.NewPool(config)
 	if err != nil {
 		// Handle error
 		return
@@ -50,11 +50,11 @@ func ExampleNewPool() {
 // ExampleDatabaseComponent demonstrates using DatabaseComponent with Premium Pattern
 func ExampleDatabaseComponent() {
 	// Create database component
-	config := db.DefaultPoolConfig(
+	config := datanas.DefaultPoolConfig(
 		"postgres://user:pass@localhost/dbname",
 		"postgres",
 	)
-	component := db.NewDatabaseComponent(config)
+	component := datanas.NewDatabaseComponent(config)
 
 	// In a verticle's doStart method:
 	// Note: In real usage, FluxorContext is provided by the framework
@@ -78,14 +78,14 @@ func ExampleDatabaseComponent_inService() {
 	// Service with database component
 	type UserService struct {
 		*core.BaseService
-		db *db.DatabaseComponent
+		db *datanas.DatabaseComponent
 	}
 
 	// Create service
 	service := &UserService{
 		BaseService: core.NewBaseService("user-service", "user.service"),
-		db: db.NewDatabaseComponent(
-			db.DefaultPoolConfig(
+		db: datanas.NewDatabaseComponent(
+			datanas.DefaultPoolConfig(
 				"postgres://user:pass@localhost/dbname",
 				"postgres",
 			),
@@ -128,11 +128,11 @@ func ExampleDatabaseComponent_inService() {
 
 // ExamplePool_Stats demonstrates monitoring pool statistics (like HikariPoolMXBean)
 func ExamplePool_Stats() {
-	config := db.DefaultPoolConfig(
+	config := datanas.DefaultPoolConfig(
 		"postgres://user:pass@localhost/dbname",
 		"postgres",
 	)
-	pool, _ := db.NewPool(config)
+	pool, _ := datanas.NewPool(config)
 	defer pool.Close()
 
 	// Get pool statistics

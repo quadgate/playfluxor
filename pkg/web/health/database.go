@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/fluxorio/fluxor/pkg/db"
+	"github.com/fluxorio/fluxor/pkg/datanas"
 )
 
 // DatabaseCheck creates a health check for a database pool
-func DatabaseCheck(pool *db.Pool) Checker {
+func DatabaseCheck(pool *datanas.Pool) Checker {
 	return func(ctx context.Context) error {
 		if pool == nil {
 			return &Error{Message: "database pool is nil"}
@@ -28,7 +28,7 @@ func DatabaseCheck(pool *db.Pool) Checker {
 }
 
 // DatabaseComponentCheck creates a health check for a database component
-func DatabaseComponentCheck(component *db.DatabaseComponent) Checker {
+func DatabaseComponentCheck(component *datanas.DatabaseComponent) Checker {
 	return func(ctx context.Context) error {
 		if component == nil {
 			return &Error{Message: "database component is nil"}

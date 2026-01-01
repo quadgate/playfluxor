@@ -13,7 +13,7 @@ This document is an onboarding-friendly overview of how the repo fits together: 
   - `pkg/web`: **FastHTTPServer** + **FastRouter** + middleware primitives
   - `pkg/fx`: DI/lifecycle bootstrap (constructs Vertx + injects dependencies)
   - `pkg/fluxor`: workflow/runtime utilities + `MainVerticle` bootstrap
-  - `pkg/db`: database pool/component
+  - `pkg/datanas`: database pool/component
   - `pkg/observability/*`: OpenTelemetry + Prometheus integrations
   - `pkg/lite/*`: smaller acyclic module graph (core/fx/web/fluxor)
 - **`examples/`**: example apps built on top of the framework
@@ -112,7 +112,7 @@ flowchart TD
   - OpenTelemetry init (`pkg/observability/otel`)
   - Prometheus metrics endpoint (`pkg/observability/prometheus`)
   - middleware chain: recovery, logging, CORS, headers, rate-limit, compression, auth/RBAC
-  - database component/pool (`pkg/db`)
+  - database component/pool (`pkg/datanas`)
 - Still uses the same core primitives: **Vertx**, **Verticle**, **EventBus**, **FastHTTPServer**.
 
 ### `examples/fluxor-project` (multi-service messaging over NATS/JetStream)
@@ -185,6 +185,6 @@ flowchart TD
 - **`pkg/fx`**: convenience bootstrap to wire dependencies and lifecycle
 - **`pkg/fluxor`**: workflow/runtime utilities + `MainVerticle` bootstrap for “main-like” apps
 - **`pkg/observability/*`**: middleware + helpers for metrics/tracing
-- **`pkg/db`**: database pooling + health integration
+- **`pkg/datanas`**: database pooling + health integration
 - **`pkg/lite/*`**: alternate minimal dependency graph (use when you want a smaller surface)
 

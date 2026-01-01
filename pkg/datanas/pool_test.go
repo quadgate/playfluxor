@@ -1,4 +1,4 @@
-package db
+package datanas
 
 import (
 	"testing"

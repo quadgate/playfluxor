@@ -232,7 +232,7 @@ config := web.FastHTTPServerConfig{
 ✅ pkg/config: PASS
 ✅ pkg/core: PASS (functional tests)
 ✅ pkg/core/concurrency: PASS
-✅ pkg/db: PASS
+✅ pkg/datanas: PASS
 ✅ pkg/fluxor: PASS
 ✅ pkg/observability/prometheus: PASS
 ✅ pkg/web: PASS

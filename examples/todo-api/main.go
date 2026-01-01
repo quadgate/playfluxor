@@ -16,7 +16,7 @@ import (
 	"github.com/fluxorio/fluxor/examples/todo-api/middleware"
 	"github.com/fluxorio/fluxor/examples/todo-api/services"
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/db"
+	"github.com/fluxorio/fluxor/pkg/datanas"
 	"github.com/fluxorio/fluxor/pkg/fx"
 	"github.com/fluxorio/fluxor/pkg/observability/prometheus"
 	"github.com/fluxorio/fluxor/pkg/web"
@@ -43,13 +43,13 @@ func main() {
 	}
 
 	// Create database pool
-	poolConfig := db.DefaultPoolConfig(dbDSN, "postgres")
+	poolConfig := datanas.DefaultPoolConfig(dbDSN, "postgres")
 	poolConfig.MaxOpenConns = 25
 	poolConfig.MaxIdleConns = 5
 	poolConfig.ConnMaxLifetime = 5 * time.Minute
 	poolConfig.ConnMaxIdleTime = 10 * time.Minute
 
-	dbPool, err := db.NewPool(poolConfig)
+	dbPool, err := datanas.NewPool(poolConfig)
 	if err != nil {
 		log.Fatalf("Failed to create database pool: %v", err)
 	}
