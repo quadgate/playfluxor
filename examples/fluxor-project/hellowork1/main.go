@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +21,7 @@ import (
 	"github.com/fluxorio/fluxor/pkg/fluxor"
 	"github.com/fluxorio/fluxor/pkg/web"
 	"github.com/fluxorio/fluxor/pkg/workflow"
+	"golang.org/x/time/rate"
 )
 
 // AppConfig extends BaseConfig with application-specific configuration
@@ -26,9 +29,10 @@ type AppConfig struct {
 	*config.BaseConfig // Embed base config (Java-style inheritance)
 
 	// Application-specific sections
-	Workflow WorkflowConfig `config:"workflow"`
-	AI       AIConfig       `config:"ai"`
-	App      AppInfoConfig  `config:"app"`
+	Workflow  WorkflowConfig  `config:"workflow"`
+	AI        AIConfig        `config:"ai"`
+	App       AppInfoConfig   `config:"app"`
+	RateLimit RateLimitConfig `config:"ratelimit"`
 }
 
 // WorkflowConfig configuration section
@@ -40,10 +44,10 @@ type WorkflowConfig struct {
 
 // AIConfig configuration section
 type AIConfig struct {
-	Provider string `default:"test" env:"AI_PROVIDER" validate:"oneof:test openai cursor" description:"AI provider"`
+	Provider string `default:"test" env:"AI_PROVIDER" validate:"oneof:test openai cursor grok gemini" description:"AI provider"`
 	Model    string `default:"test-model" env:"AI_MODEL" description:"AI model name"`
 	APIKey   string `env:"AI_API_KEY" secret:"true" description:"AI API key (encrypted in logs)"`
-	TestMode bool   `default:"true" env:"AI_TEST_MODE" description:"Enable test mode (mock responses)"`
+	TestMode bool   `env:"AI_TEST_MODE" description:"Enable test mode (mock responses)"`
 	BaseURL  string `env:"AI_BASE_URL" description:"Custom AI API base URL"`
 }
 
@@ -51,6 +55,14 @@ type AIConfig struct {
 type AppInfoConfig struct {
 	Title  string `default:"Hello from Hellowork1" env:"APP_TITLE" description:"Application title"`
 	Status string `default:"Running" env:"APP_STATUS" description:"Application status"`
+}
+
+// RateLimitConfig configuration section for per-IP rate limiting
+type RateLimitConfig struct {
+	Enabled         bool          `default:"true" env:"RATE_LIMIT_ENABLED" description:"Enable rate limiting"`
+	RequestsPerMin  int           `default:"60" env:"RATE_LIMIT_REQUESTS_PER_MIN" description:"Maximum requests per minute per IP"`
+	BurstSize       int           `default:"10" env:"RATE_LIMIT_BURST_SIZE" description:"Burst size for token bucket"`
+	CleanupInterval time.Duration `default:"5m" env:"RATE_LIMIT_CLEANUP_INTERVAL" description:"Interval to cleanup inactive rate limiters"`
 }
 
 // NewAppConfig creates a new AppConfig extending BaseConfig
@@ -63,13 +75,19 @@ func NewAppConfig() *AppConfig {
 			Timeout: 2 * time.Second,
 		},
 		AI: AIConfig{
-			Provider: "test",
-			Model:    "test-model",
-			TestMode: true,
+			Provider: "grok",
+			Model:    "grok-beta",
+			TestMode: false,
 		},
 		App: AppInfoConfig{
 			Title:  "Hello from Hellowork1",
 			Status: "Running",
+		},
+		RateLimit: RateLimitConfig{
+			Enabled:         true,
+			RequestsPerMin:  60,
+			BurstSize:       10,
+			CleanupInterval: 5 * time.Minute,
 		},
 	}
 }
@@ -117,13 +135,18 @@ type FlowListenerVerticle struct {
 	fileModTimes   map[string]time.Time // Track file modification times for hot reload
 	htmlDir        string
 	router         *web.FastRouter
-	mu             sync.RWMutex               // Protect templates and routes
-	cachedData     map[string]interface{}     // Cached template data
-	cachedDataTime time.Time                  // When cached data was built
-	dataMu         sync.RWMutex               // Protect cached data
-	etags          map[string]string          // ETag cache: route -> etag
-	wfVerticle     *workflow.WorkflowVerticle // Workflow verticle for dynamic content
-	ctx            core.FluxorContext         // Store context for workflow execution
+	mu             sync.RWMutex           // Protect templates and routes
+	cachedData     map[string]interface{} // Cached template data
+	cachedDataTime time.Time              // When cached data was built
+	dataMu         sync.RWMutex           // Protect cached data
+	etags          map[string]string      // ETag cache: route -> etag
+
+	// Rate limiting per IP
+	ipLimiters  map[string]*rate.Limiter   // IP -> rate limiter
+	ipLimiterMu sync.RWMutex               // Protect ipLimiters map
+	lastCleanup time.Time                  // Last cleanup time for rate limiters
+	wfVerticle  *workflow.WorkflowVerticle // Workflow verticle for dynamic content
+	ctx         core.FluxorContext         // Store context for workflow execution
 }
 
 func NewFlowListenerVerticle(wfVerticle *workflow.WorkflowVerticle) *FlowListenerVerticle {
@@ -155,6 +178,8 @@ func NewFlowListenerVerticle(wfVerticle *workflow.WorkflowVerticle) *FlowListene
 		htmlDir:      htmlDir,
 		etags:        make(map[string]string),
 		wfVerticle:   wfVerticle,
+		ipLimiters:   make(map[string]*rate.Limiter),
+		lastCleanup:  time.Now(),
 	}
 }
 
@@ -433,12 +458,17 @@ func (v *FlowListenerVerticle) registerAIChatWorkflow() {
 	}
 
 	// Check for test mode
-	isTestMode := v.cfg.AI.TestMode || aiProvider == "test"
+	isTestMode := aiProvider == "test" || v.cfg.AI.TestMode
+	logger.Info(fmt.Sprintf("DEBUG: aiProvider=%s, cfg.AI.TestMode=%v, isTestMode=%v", aiProvider, v.cfg.AI.TestMode, isTestMode))
 
 	aiModel := v.cfg.AI.Model
 	if aiModel == "" {
 		if aiProvider == "openai" || aiProvider == "test" {
 			aiModel = "gpt-3.5-turbo"
+		} else if aiProvider == "grok" {
+			aiModel = "grok-beta"
+		} else if aiProvider == "gemini" {
+			aiModel = "gemini-1.5-flash"
 		} else {
 			aiModel = "gpt-4"
 		}
@@ -455,11 +485,19 @@ func (v *FlowListenerVerticle) registerAIChatWorkflow() {
 			}
 		} else if aiProvider == "openai" {
 			aiApiKey = os.Getenv("OPENAI_API_KEY")
+		} else if aiProvider == "grok" {
+			aiApiKey = os.Getenv("GROK_API_KEY")
+		} else if aiProvider == "gemini" {
+			aiApiKey = os.Getenv("GEMINI_API_KEY")
 		}
 	}
 
 	if aiApiKey == "" && aiProvider == "cursor" {
 		logger.Error("Cursor API key not found. Please set ai.apiKey in application.properties or CURSOR_API_KEY environment variable")
+	} else if aiApiKey == "" && aiProvider == "grok" {
+		logger.Error("Grok API key not found. Please set ai.apiKey in application.properties or GROK_API_KEY environment variable")
+	} else if aiApiKey == "" && aiProvider == "gemini" {
+		logger.Error("Gemini API key not found. Please set ai.apiKey in application.properties or GEMINI_API_KEY environment variable")
 	}
 
 	// Build workflow config
@@ -579,12 +617,106 @@ func (v *FlowListenerVerticle) registerAIChatWorkflow() {
 	}
 }
 
+// getIPLimiter returns or creates a rate limiter for the given IP address
+func (v *FlowListenerVerticle) getIPLimiter(ip string) *rate.Limiter {
+	v.ipLimiterMu.Lock()
+	defer v.ipLimiterMu.Unlock()
+
+	// Cleanup old limiters periodically
+	now := time.Now()
+	if now.Sub(v.lastCleanup) > v.cfg.RateLimit.CleanupInterval {
+		for ipAddr, limiter := range v.ipLimiters {
+			// Remove limiters that haven't been used recently (simple heuristic)
+			// In production, you might want more sophisticated cleanup
+			if limiter.Tokens() == float64(v.cfg.RateLimit.BurstSize) {
+				delete(v.ipLimiters, ipAddr)
+			}
+		}
+		v.lastCleanup = now
+	}
+
+	limiter, exists := v.ipLimiters[ip]
+	if !exists {
+		// Create new limiter: requestsPerMin tokens per minute, burst size
+		rps := rate.Limit(float64(v.cfg.RateLimit.RequestsPerMin) / 60.0) // Convert to per second
+		limiter = rate.NewLimiter(rps, v.cfg.RateLimit.BurstSize)
+		v.ipLimiters[ip] = limiter
+	}
+
+	return limiter
+}
+
+// rateLimitMiddleware implements per-IP rate limiting
+func (v *FlowListenerVerticle) rateLimitMiddleware(next func(*web.FastRequestContext) error) func(*web.FastRequestContext) error {
+	return func(c *web.FastRequestContext) error {
+		// Skip rate limiting if disabled
+		if !v.cfg.RateLimit.Enabled {
+			return next(c)
+		}
+
+		// Get client IP address
+		clientIP := v.getClientIP(c)
+
+		// Get rate limiter for this IP
+		limiter := v.getIPLimiter(clientIP)
+
+		// Check if request is allowed
+		if !limiter.Allow() {
+			// Rate limit exceeded
+			c.RequestCtx.Response.Header.Set("X-RateLimit-Limit", fmt.Sprintf("%d", v.cfg.RateLimit.RequestsPerMin))
+			c.RequestCtx.Response.Header.Set("X-RateLimit-Remaining", "0")
+			c.RequestCtx.Response.Header.Set("Retry-After", "60") // Suggest retry after 1 minute
+			return c.JSON(http.StatusTooManyRequests, map[string]interface{}{
+				"error":      "Rate limit exceeded",
+				"message":    "Too many requests from this IP address",
+				"retryAfter": "60 seconds",
+			})
+		}
+
+		// Set rate limit headers
+		c.RequestCtx.Response.Header.Set("X-RateLimit-Limit", fmt.Sprintf("%d", v.cfg.RateLimit.RequestsPerMin))
+		// Note: We can't easily get remaining tokens, so we'll skip this header for now
+
+		// Call next handler
+		return next(c)
+	}
+}
+
+// getClientIP extracts the real client IP address from the request
+func (v *FlowListenerVerticle) getClientIP(c *web.FastRequestContext) string {
+	// Check X-Forwarded-For header first (for proxies/load balancers)
+	xff := string(c.RequestCtx.Request.Header.Peek("X-Forwarded-For"))
+	if xff != "" {
+		// X-Forwarded-For can contain multiple IPs, take the first one
+		if idx := strings.Index(xff, ","); idx > 0 {
+			xff = strings.TrimSpace(xff[:idx])
+		}
+		if net.ParseIP(xff) != nil {
+			return xff
+		}
+	}
+
+	// Check X-Real-IP header
+	xri := string(c.RequestCtx.Request.Header.Peek("X-Real-IP"))
+	if xri != "" && net.ParseIP(xri) != nil {
+		return xri
+	}
+
+	// Fallback to remote address
+	remoteAddr := c.RequestCtx.RemoteAddr().String()
+	if host, _, err := net.SplitHostPort(remoteAddr); err == nil {
+		return host
+	}
+
+	return remoteAddr
+}
+
 // registerChatAPIEndpoints registers API endpoints for AI chat
 func (v *FlowListenerVerticle) registerChatAPIEndpoints() {
 	logger := core.NewDefaultLogger()
 
-	// Register /api/chat endpoint
-	v.router.POSTFast("/api/chat", func(c *web.FastRequestContext) error {
+	// Register /api/chat endpoint with rate limiting
+	v.router.POSTFast("/api/chat", v.rateLimitMiddleware(func(c *web.FastRequestContext) error {
 		var request map[string]interface{}
 		if err := c.BindJSON(&request); err != nil {
 			return c.JSON(400, map[string]interface{}{"error": "invalid JSON"})
@@ -680,7 +812,7 @@ func (v *FlowListenerVerticle) registerChatAPIEndpoints() {
 			"message":     chatResponse,
 			"executionId": execID,
 		})
-	})
+	}))
 
 	logger.Info("AI chat API endpoint registered at /api/chat")
 }
@@ -1003,7 +1135,7 @@ func (v *FlowListenerVerticle) reloadTemplates() {
 			v.etags[routePath] = etag
 			v.mu.Unlock()
 
-			v.router.GETFast(route, func(c *web.FastRequestContext) error {
+			v.router.GETFast(route, v.rateLimitMiddleware(func(c *web.FastRequestContext) error {
 				// Check ETag (conditional GET)
 				v.mu.RLock()
 				etag := v.etags[routePath]
@@ -1057,7 +1189,7 @@ func (v *FlowListenerVerticle) reloadTemplates() {
 				// Write response
 				_, err = c.RequestCtx.Write(body)
 				return err
-			})
+			}))
 
 			if !routeExists {
 				logger.Info(fmt.Sprintf("Registered route: %s -> %s", route, filePath))
