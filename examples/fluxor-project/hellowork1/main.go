@@ -16,6 +16,7 @@ import (
 	"github.com/fluxorio/fluxor/pkg/core"
 	"github.com/fluxorio/fluxor/pkg/fluxor"
 	"github.com/fluxorio/fluxor/pkg/web"
+	"github.com/fluxorio/fluxor/pkg/workflow"
 )
 
 // FlowListenerVerticle listens to events from flox service and serves HTTP
@@ -29,14 +30,16 @@ type FlowListenerVerticle struct {
 	fileModTimes   map[string]time.Time // Track file modification times for hot reload
 	htmlDir        string
 	router         *web.FastRouter
-	mu             sync.RWMutex           // Protect templates and routes
-	cachedData     map[string]interface{} // Cached template data
-	cachedDataTime time.Time              // When cached data was built
-	dataMu         sync.RWMutex           // Protect cached data
-	etags          map[string]string      // ETag cache: route -> etag
+	mu             sync.RWMutex               // Protect templates and routes
+	cachedData     map[string]interface{}     // Cached template data
+	cachedDataTime time.Time                  // When cached data was built
+	dataMu         sync.RWMutex               // Protect cached data
+	etags          map[string]string          // ETag cache: route -> etag
+	wfVerticle     *workflow.WorkflowVerticle // Workflow verticle for dynamic content
+	ctx            core.FluxorContext         // Store context for workflow execution
 }
 
-func NewFlowListenerVerticle() *FlowListenerVerticle {
+func NewFlowListenerVerticle(wfVerticle *workflow.WorkflowVerticle) *FlowListenerVerticle {
 	// Try to find html/ folder relative to current working directory
 	htmlDir := "html"
 	if wd, err := os.Getwd(); err == nil {
@@ -63,6 +66,7 @@ func NewFlowListenerVerticle() *FlowListenerVerticle {
 		fileModTimes: make(map[string]time.Time),
 		htmlDir:      htmlDir,
 		etags:        make(map[string]string),
+		wfVerticle:   wfVerticle,
 	}
 }
 
@@ -135,6 +139,427 @@ func (v *FlowListenerVerticle) loadTemplate(filePath string) (*template.Template
 	return tmpl, nil
 }
 
+// generateDynamicContent is a custom function for the workflow
+func generateDynamicContent(data interface{}) (interface{}, error) {
+	input, ok := data.(map[string]interface{})
+	if !ok {
+		return map[string]interface{}{
+			"status":  "error",
+			"message": "Invalid input data",
+		}, nil
+	}
+
+	result := map[string]interface{}{
+		"status":      "running",
+		"message":     "Service is operational",
+		"generatedAt": time.Now().Format(time.RFC3339),
+		"timestamp":   input["timestamp"],
+	}
+
+	// Add service info if available
+	if service, ok := input["service"].(map[string]string); ok {
+		result["serviceName"] = service["name"]
+		result["servicePort"] = service["port"]
+	}
+
+	return result, nil
+}
+
+// registerDynamicContentWorkflow creates and registers a simple workflow for dynamic content
+func (v *FlowListenerVerticle) registerDynamicContentWorkflow() {
+	logger := core.NewDefaultLogger()
+
+	// Register custom function
+	v.wfVerticle.RegisterFunction("generateDynamicContent", generateDynamicContent)
+
+	// Create a simple workflow that generates dynamic status information
+	wf := workflow.NewWorkflowBuilder("dynamic-content", "Dynamic Content Workflow").
+		AddNode("start", "manual").
+		Name("Start").
+		Next("generate").
+		Done().
+		AddNode("generate", "function").
+		Name("Generate Dynamic Content").
+		Config(map[string]interface{}{
+			"function": "generateDynamicContent",
+		}).
+		Next("complete").
+		Done().
+		AddNode("complete", "set").
+		Name("Complete").
+		Config(map[string]interface{}{
+			"values": map[string]interface{}{
+				"status": "completed",
+			},
+		}).
+		Done().
+		Build()
+
+	// Register workflow
+	if err := v.wfVerticle.Engine().RegisterWorkflow(wf); err != nil {
+		logger.Error("Failed to register dynamic-content workflow:", err)
+	} else {
+		logger.Info("Dynamic-content workflow registered successfully")
+	}
+}
+
+// registerAIChatWorkflow creates and registers an AI chat workflow
+func (v *FlowListenerVerticle) registerAIChatWorkflow() {
+	logger := core.NewDefaultLogger()
+
+	// Get AI provider from properties (default to "openai")
+	aiProvider := v.properties["ai.provider"]
+	if aiProvider == "" {
+		aiProvider = "openai"
+	}
+
+	// Check for test mode
+	testMode := v.properties["ai.testMode"]
+	isTestMode := testMode == "true" || aiProvider == "test"
+
+	aiModel := v.properties["ai.model"]
+	if aiModel == "" {
+		if aiProvider == "openai" || aiProvider == "test" {
+			aiModel = "gpt-3.5-turbo"
+		} else {
+			aiModel = "gpt-4"
+		}
+	}
+
+	// Get API key from properties or environment variable
+	aiApiKey := v.properties["ai.apiKey"]
+	if aiApiKey == "" {
+		// Try environment variable based on provider
+		if aiProvider == "cursor" {
+			aiApiKey = os.Getenv("CURSOR_API_KEY")
+			if aiApiKey == "" {
+				aiApiKey = os.Getenv("OPENAI_API_KEY") // Fallback for OpenAI-compatible
+			}
+		} else if aiProvider == "openai" {
+			aiApiKey = os.Getenv("OPENAI_API_KEY")
+		}
+	}
+
+	if aiApiKey == "" && aiProvider == "cursor" {
+		logger.Error("Cursor API key not found. Please set ai.apiKey in application.properties or CURSOR_API_KEY environment variable")
+	}
+
+	// Build workflow config
+	aiConfig := map[string]interface{}{
+		"provider":    aiProvider,
+		"model":       aiModel,
+		"prompt":      "{{ $.input.message }}",
+		"temperature": 0.7,
+		"maxTokens":   1000,
+	}
+
+	// Add API key to config if available
+	if aiApiKey != "" {
+		aiConfig["apiKey"] = aiApiKey
+	}
+
+	// For Cursor, check if custom baseURL is needed
+	if aiProvider == "cursor" {
+		// Cursor may use OpenAI-compatible endpoint or custom endpoint
+		// Allow override via properties
+		baseURL := v.properties["ai.baseURL"]
+		if baseURL != "" {
+			aiConfig["baseURL"] = baseURL
+		} else {
+			// Cursor typically uses OpenAI-compatible API at OpenAI's endpoint
+			// But with a Cursor API key, we may need to use a different endpoint
+			// Try OpenAI endpoint first (if key format allows)
+			aiConfig["baseURL"] = "https://api.openai.com/v1"
+		}
+	}
+
+	var wf *workflow.WorkflowDefinition
+
+	if isTestMode {
+		// Register test function for mock responses
+		v.wfVerticle.RegisterFunction("testAIChat", func(data interface{}) (interface{}, error) {
+			input, ok := data.(map[string]interface{})
+			if !ok {
+				return map[string]interface{}{"response": "Invalid input"}, nil
+			}
+
+			message, _ := input["message"].(string)
+			if message == "" {
+				return map[string]interface{}{"response": "Hello! I'm a test AI assistant. Please provide a message."}, nil
+			}
+
+			// Return mock response based on input
+			mockResponse := fmt.Sprintf("[TEST MODE] I received your message: \"%s\". This is a mock AI response for internal testing. The message was %d characters long.",
+				message, len(message))
+
+			return map[string]interface{}{
+				"response": mockResponse,
+				"testMode": true,
+				"provider": "test",
+				"model":    aiModel,
+			}, nil
+		})
+
+		// Build test mode workflow
+		wf = workflow.NewWorkflowBuilder("ai-chat", "AI Chat Workflow (Test Mode)").
+			AddNode("start", "manual").
+			Name("Start").
+			Next("test-ai").
+			Done().
+			AddNode("test-ai", "function").
+			Name("Test AI Chat").
+			Config(map[string]interface{}{
+				"function": "testAIChat",
+			}).
+			Next("format").
+			Done().
+			AddNode("format", "set").
+			Name("Format Response").
+			Config(map[string]interface{}{
+				"values": map[string]interface{}{
+					"success":  true,
+					"provider": aiProvider,
+				},
+			}).
+			Done().
+			Build()
+	} else {
+		// Build real AI workflow
+		wf = workflow.NewWorkflowBuilder("ai-chat", "AI Chat Workflow").
+			AddNode("start", "manual").
+			Name("Start").
+			Next("ai-chat").
+			Done().
+			AddNode("ai-chat", "ai").
+			Name("AI Chat").
+			Config(aiConfig).
+			Next("format").
+			Done().
+			AddNode("format", "set").
+			Name("Format Response").
+			Config(map[string]interface{}{
+				"values": map[string]interface{}{
+					"success":  true,
+					"provider": aiProvider,
+				},
+			}).
+			Done().
+			Build()
+	}
+
+	// Register workflow
+	if err := v.wfVerticle.Engine().RegisterWorkflow(wf); err != nil {
+		logger.Error("Failed to register AI chat workflow:", err)
+	} else {
+		if isTestMode {
+			logger.Info(fmt.Sprintf("AI chat workflow registered successfully (TEST MODE - mock responses enabled, provider: %s, model: %s)", aiProvider, aiModel))
+		} else if aiApiKey != "" {
+			logger.Info(fmt.Sprintf("AI chat workflow registered successfully (provider: %s, model: %s, API key configured)", aiProvider, aiModel))
+		} else {
+			logger.Info(fmt.Sprintf("AI chat workflow registered successfully (provider: %s, model: %s, using env var for API key)", aiProvider, aiModel))
+		}
+	}
+}
+
+// registerChatAPIEndpoints registers API endpoints for AI chat
+func (v *FlowListenerVerticle) registerChatAPIEndpoints() {
+	logger := core.NewDefaultLogger()
+
+	// Register /api/chat endpoint
+	v.router.POSTFast("/api/chat", func(c *web.FastRequestContext) error {
+		var request map[string]interface{}
+		if err := c.BindJSON(&request); err != nil {
+			return c.JSON(400, map[string]interface{}{"error": "invalid JSON"})
+		}
+
+		message, ok := request["message"].(string)
+		if !ok || message == "" {
+			return c.JSON(400, map[string]interface{}{"error": "message field is required"})
+		}
+
+		// Prepare input for workflow
+		input := map[string]interface{}{
+			"message": message,
+		}
+
+		// Execute AI chat workflow
+		execID, err := v.wfVerticle.Engine().ExecuteWorkflow(c.Context(), "ai-chat", input)
+		if err != nil {
+			logger.Error("Failed to execute AI chat workflow:", err)
+			return c.JSON(500, map[string]interface{}{"error": err.Error()})
+		}
+
+		// Wait for workflow completion with timeout
+		timeout := 30 * time.Second
+		deadline := time.Now().Add(timeout)
+		var execCtx *workflow.ExecutionContext
+		var chatResponse interface{}
+
+		for time.Now().Before(deadline) {
+			var err error
+			execCtx, err = v.wfVerticle.Engine().GetExecution(execID)
+			if err == nil && execCtx != nil {
+				// Check for test AI response in node outputs
+				if testOutput, ok := execCtx.NodeOutputs["test-ai"]; ok {
+					// Extract response from test function output
+					if testMap, ok := testOutput.(map[string]interface{}); ok {
+						if response, exists := testMap["response"]; exists {
+							chatResponse = response
+						} else {
+							chatResponse = testMap
+						}
+					} else {
+						chatResponse = testOutput
+					}
+					break
+				}
+				// Check for AI response in node outputs
+				if aiOutput, ok := execCtx.NodeOutputs["ai-chat"]; ok {
+					// Extract response from AI node output
+					if aiMap, ok := aiOutput.(map[string]interface{}); ok {
+						if content, exists := aiMap["content"]; exists {
+							chatResponse = content
+						} else if text, exists := aiMap["text"]; exists {
+							chatResponse = text
+						} else if response, exists := aiMap["response"]; exists {
+							chatResponse = response
+						} else {
+							chatResponse = aiMap
+						}
+					} else {
+						chatResponse = aiOutput
+					}
+					break
+				}
+				// Check for formatted output
+				if formatOutput, ok := execCtx.NodeOutputs["format"]; ok {
+					chatResponse = formatOutput
+					break
+				}
+				// Check for errors
+				if len(execCtx.Errors) > 0 {
+					return c.JSON(500, map[string]interface{}{
+						"error": execCtx.Errors[0].Message,
+					})
+				}
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+
+		if chatResponse == nil {
+			if execCtx != nil && len(execCtx.Errors) > 0 {
+				return c.JSON(500, map[string]interface{}{
+					"error": execCtx.Errors[0].Message,
+				})
+			}
+			return c.JSON(500, map[string]interface{}{
+				"error": "Workflow execution timeout or no response",
+			})
+		}
+
+		return c.JSON(200, map[string]interface{}{
+			"success":     true,
+			"message":     chatResponse,
+			"executionId": execID,
+		})
+	})
+
+	logger.Info("AI chat API endpoint registered at /api/chat")
+}
+
+// executeWorkflow executes a workflow and returns the result
+func (v *FlowListenerVerticle) executeWorkflow(workflowID string, input interface{}, timeout time.Duration) map[string]interface{} {
+	result := make(map[string]interface{})
+	result["status"] = "pending"
+	result["result"] = nil
+	result["error"] = nil
+
+	if v.wfVerticle == nil || v.ctx == nil {
+		result["status"] = "error"
+		result["error"] = "Workflow verticle not available"
+		return result
+	}
+
+	// Check if workflow is enabled
+	if enabled, ok := v.properties["workflow.enabled"]; ok && enabled != "true" {
+		result["status"] = "disabled"
+		return result
+	}
+
+	// Execute workflow
+	execID, err := v.wfVerticle.Engine().ExecuteWorkflow(v.ctx.Context(), workflowID, input)
+	if err != nil {
+		result["status"] = "error"
+		result["error"] = err.Error()
+		return result
+	}
+
+	// Wait for completion with timeout
+	deadline := time.Now().Add(timeout)
+	var execCtx *workflow.ExecutionContext
+	for time.Now().Before(deadline) {
+		var err error
+		execCtx, err = v.wfVerticle.Engine().GetExecution(execID)
+		if err == nil && execCtx != nil {
+			// Check if workflow has completed by looking for final nodes
+			if len(execCtx.NodeOutputs) > 0 {
+				// Find the best output node (prefer "complete", "generate", or "format" nodes)
+				var finalOutput interface{}
+				if output, ok := execCtx.NodeOutputs["complete"]; ok {
+					finalOutput = output
+					// If complete node has data, use it; otherwise use generate node output
+					if completeMap, ok := output.(map[string]interface{}); ok {
+						if generateOutput, hasGenerate := execCtx.NodeOutputs["generate"]; hasGenerate {
+							// Merge generate output into complete output
+							if generateMap, ok := generateOutput.(map[string]interface{}); ok {
+								for k, v := range generateMap {
+									if _, exists := completeMap[k]; !exists {
+										completeMap[k] = v
+									}
+								}
+							}
+						}
+					}
+				} else if output, ok := execCtx.NodeOutputs["generate"]; ok {
+					finalOutput = output
+				} else if output, ok := execCtx.NodeOutputs["format"]; ok {
+					finalOutput = output
+				} else {
+					// Get the last node output
+					for _, output := range execCtx.NodeOutputs {
+						finalOutput = output
+						break
+					}
+				}
+				if finalOutput != nil {
+					result["status"] = "completed"
+					result["result"] = finalOutput
+					return result
+				}
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Timeout or no result
+	if execCtx != nil && len(execCtx.NodeOutputs) > 0 {
+		// Partial results available - use generate node if available
+		var partialOutput interface{}
+		if output, ok := execCtx.NodeOutputs["generate"]; ok {
+			partialOutput = output
+		} else {
+			partialOutput = execCtx.NodeOutputs
+		}
+		result["status"] = "partial"
+		result["result"] = partialOutput
+	} else {
+		result["status"] = "timeout"
+		result["error"] = "Workflow execution timeout"
+	}
+
+	return result
+}
+
 // buildTemplateData builds data map for template rendering
 // Uses caching to avoid rebuilding on every request
 func (v *FlowListenerVerticle) buildTemplateData() map[string]interface{} {
@@ -149,6 +574,10 @@ func (v *FlowListenerVerticle) buildTemplateData() map[string]interface{} {
 		// Update timestamp in copy
 		data["timestamp"] = time.Now().Format("2006-01-02 15:04:05.000")
 		v.dataMu.RUnlock()
+
+		// Execute workflow (not cached, always fresh)
+		v.executeWorkflowForTemplate(data)
+
 		return data
 	}
 	v.dataMu.RUnlock()
@@ -194,6 +623,9 @@ func (v *FlowListenerVerticle) buildTemplateData() map[string]interface{} {
 		}
 	}
 
+	// Execute workflow to get dynamic content
+	v.executeWorkflowForTemplate(data)
+
 	// Cache the data (without timestamp, will be added per request)
 	v.dataMu.Lock()
 	v.cachedData = data
@@ -201,6 +633,37 @@ func (v *FlowListenerVerticle) buildTemplateData() map[string]interface{} {
 	v.dataMu.Unlock()
 
 	return data
+}
+
+// executeWorkflowForTemplate executes workflow and adds results to template data
+func (v *FlowListenerVerticle) executeWorkflowForTemplate(data map[string]interface{}) {
+	// Get workflow configuration from properties
+	workflowID := v.properties["workflow.id"]
+	if workflowID == "" {
+		workflowID = "dynamic-content" // Default workflow ID
+	}
+
+	// Get timeout from properties
+	timeoutStr := v.properties["workflow.timeout"]
+	if timeoutStr == "" {
+		timeoutStr = "2s" // Default 2 seconds
+	}
+	timeout, err := time.ParseDuration(timeoutStr)
+	if err != nil {
+		timeout = 2 * time.Second // Fallback to 2 seconds
+	}
+
+	// Prepare input data for workflow
+	input := map[string]interface{}{
+		"timestamp": data["timestamp"],
+		"service":   data["service"],
+	}
+
+	// Execute workflow
+	workflowResult := v.executeWorkflow(workflowID, input, timeout)
+
+	// Add workflow results to template data
+	data["workflow"] = workflowResult
 }
 
 // generateETag generates ETag for a route based on file path and mod time
@@ -417,15 +880,26 @@ func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
 	logger := core.NewDefaultLogger()
 	logger.Info("FlowListenerVerticle Started")
 
+	v.ctx = ctx
 	v.bus = ctx.EventBus()
 	gocmd := ctx.GoCMD()
 
-	// Load properties file
+	// Load properties file FIRST (before registering workflows that depend on properties)
 	if err := v.loadProperties("application.properties"); err != nil {
 		logger.Error("Failed to load properties file:", err)
 		// Continue with empty properties
 	} else {
 		logger.Info("Properties file loaded successfully")
+	}
+
+	// Register workflow if workflow verticle is available (after properties are loaded)
+	if v.wfVerticle != nil {
+		// Register manual node handler (passes data through)
+		v.wfVerticle.Engine().RegisterNodeHandler(workflow.NodeTypeManual, func(ctx context.Context, input *workflow.NodeInput) (*workflow.NodeOutput, error) {
+			return &workflow.NodeOutput{Data: input.Data}, nil
+		})
+		v.registerDynamicContentWorkflow()
+		v.registerAIChatWorkflow()
 	}
 
 	// Setup HTTP server address - hardcode port :8083
@@ -438,6 +912,11 @@ func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
 
 	// Setup routes on the server's router
 	v.router = v.server.FastRouter()
+
+	// Register chat API endpoints (must be after router is initialized)
+	if v.wfVerticle != nil {
+		v.registerChatAPIEndpoints()
+	}
 
 	// Initial load of templates
 	v.reloadTemplates()
@@ -545,9 +1024,21 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Deploy WorkflowVerticle
+	logger.Info("Deploying WorkflowVerticle...")
+	wfVerticle := workflow.NewWorkflowVerticle(&workflow.WorkflowVerticleConfig{
+		HTTPAddr: "", // No HTTP server needed, we'll use it programmatically
+	})
+	_, err = app.DeployVerticle(wfVerticle)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to deploy WorkflowVerticle: %v", err))
+		os.Exit(1)
+	}
+	logger.Info("WorkflowVerticle deployed successfully")
+
 	// Deploy FlowListenerVerticle
 	logger.Info("Deploying FlowListenerVerticle...")
-	_, err = app.DeployVerticle(NewFlowListenerVerticle())
+	_, err = app.DeployVerticle(NewFlowListenerVerticle(wfVerticle))
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to deploy FlowListenerVerticle: %v", err))
 		os.Exit(1)
