@@ -84,6 +84,106 @@ func setupApplication(deps map[reflect.Type]interface{}) error {
 }
 ```
 
+## Sugar Dev Pattern: fx Package
+
+The `fx` package provides a "Sugar Dev" pattern - syntactic sugar that makes Fluxor more accessible to Node.js developers. Instead of the verbose struct/interface-based Verticle pattern, `fx` offers function-based APIs similar to Express.js.
+
+### What is Sugar Dev?
+
+**Sugar Dev** is a pattern that provides sweeter, more familiar syntax for developers coming from Node.js/Express.js backgrounds. It's called "Sugar Dev" because:
+
+- 🍬 **Sweeter syntax** - Shorter, cleaner code
+- 🎯 **Familiar** - Express.js-like patterns
+- 🚀 **Simple** - No struct/interface boilerplate
+- 💎 **Better Dev UX** - Easier to get started
+
+### Verticle Pattern vs fx Pattern (Sugar Dev)
+
+#### Low-level: Verticle Pattern
+
+The traditional Fluxor pattern requires implementing the `Verticle` interface:
+
+```go
+// Must implement Verticle interface
+type ApiVerticle struct {
+    server *web.FastHTTPServer
+}
+
+func (v *ApiVerticle) Start(ctx core.FluxorContext) error {
+    // Setup code here
+    addr := ":8080"
+    cfg := web.DefaultFastHTTPServerConfig(addr)
+    v.server = web.NewFastHTTPServer(ctx.GoCMD(), cfg)
+    
+    router := v.server.FastRouter()
+    router.GETFast("/", func(ctx *web.FastRequestContext) error {
+        return ctx.JSON(200, map[string]interface{}{
+            "message": "Hello",
+        })
+    })
+    
+    go v.server.Start()
+    return nil
+}
+
+func (v *ApiVerticle) Stop(ctx core.FluxorContext) error {
+    if v.server != nil {
+        return v.server.Stop()
+    }
+    return nil
+}
+
+// Usage
+app.DeployVerticle(NewApiVerticle())
+```
+
+#### Sugar Dev: fx Pattern
+
+The `fx` pattern lets you use simple functions instead:
+
+```go
+// Just a function - no struct/interface needed!
+func setupApplication(deps map[reflect.Type]interface{}) error {
+    vertx := deps[reflect.TypeOf((*core.Vertx)(nil)).Elem()].(core.Vertx)
+    
+    // Setup code here - same as above, but simpler
+    cfg := web.DefaultFastHTTPServerConfig(":8080")
+    server := web.NewFastHTTPServer(vertx, cfg)
+    
+    router := server.FastRouter()
+    router.GETFast("/", func(ctx *web.FastRequestContext) error {
+        return ctx.JSON(200, map[string]interface{}{
+            "message": "Hello",
+        })
+    })
+    
+    go server.Start()
+    return nil
+}
+
+// Usage - Express.js-like!
+app, _ := fx.New(ctx,
+    fx.Invoke(fx.NewInvoker(setupApplication)),
+)
+app.Start()
+```
+
+### When to Use Each Pattern
+
+**Use fx (Sugar Dev) when:**
+- You're coming from Node.js/Express.js background
+- Building simple to medium complexity apps
+- Want Express.js-like patterns
+- Prefer function-based code
+
+**Use Verticles when:**
+- You need complex lifecycle management
+- Want explicit Start/Stop control
+- Building production systems with clear component boundaries
+- Need fine-grained control over component initialization
+
+The `fx` package makes Fluxor more approachable by hiding the Verticle pattern behind a function-based API that Node.js developers will find familiar. Under the hood, `fx` uses the same Fluxor runtime (GoCMD, EventBus), but provides a sweeter syntax for getting started.
+
 ## Pattern Mapping: Node.js → Fluxor
 
 ### 1. Express Routes → Fluxor Routes

@@ -156,7 +156,3 @@ fluxorcli new workflow order-processing
 # Creates: order-processing.json
 # Content: Valid workflow JSON with manual trigger and noop node
 ```
-
-
-
-## Backward Compatibility
