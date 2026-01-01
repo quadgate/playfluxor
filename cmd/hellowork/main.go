@@ -8,7 +8,7 @@ import (
 	"github.com/fluxorio/fluxor/pkg/core"
 	"github.com/fluxorio/fluxor/pkg/fluxor"
 
-	"github.com/quadgatefoundation/fluxor/examples/fluxor-project/common/contracts"
+	"github.com/fluxorio/fluxor/examples/fluxor-project/common/contracts"
 )
 
 // FlowListenerVerticle listens to events from flox service
