@@ -64,7 +64,13 @@ pkg/
   lite/            - Minimal implementation (~500 LOC)
 
 examples/
-  fluxor-project/  - Microservices example (API Gateway + Payment Service)
+  fluxor-project/  - Complete microservices example:
+    - api-gateway/      - API Gateway with HTTP endpoints
+    - payment-service/  - Payment service (HTTP + EventBus)
+    - flox-service/     - Flow processing service
+    - hellowork1/       - Full-featured service (templates, workflows, AI)
+    - all-in-one/       - All services in single process
+    - common/           - Shared contracts and models
   todo-api/        - Complete REST API example
 ```
 
@@ -335,23 +341,20 @@ server := web.NewFastHTTPServer(vertx, config)
 // Server automatically returns 503 when capacity exceeded
 ```
 
-## Usage Example
+## Usage Examples
 
-### Primary Pattern: MainVerticle
+### Example 1: Simple Service (Local EventBus)
 
 ```go
 package main
 
 import (
     "log"
-    "time"
-
-    "github.com/fluxorio/fluxor/pkg/core"
     "github.com/fluxorio/fluxor/pkg/fluxor"
-    "github.com/fluxorio/fluxor/pkg/web"
 )
 
 func main() {
+    // Simple: Local EventBus (in-memory)
     app, err := fluxor.NewMainVerticle("config.json")
     if err != nil {
         log.Fatal(err)
@@ -360,61 +363,216 @@ func main() {
     app.DeployVerticle(NewApiVerticle())
     app.Start()
 }
+```
 
+### Example 2: Cluster Service (NATS EventBus)
+
+```go
+package main
+
+import (
+    "context"
+    "log"
+    "github.com/fluxorio/fluxor/pkg/core"
+    "github.com/fluxorio/fluxor/pkg/fluxor"
+)
+
+func main() {
+    // Cluster: NATS EventBus for distributed services
+    app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
+        EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
+            natsCfg, _ := cfg["nats"].(map[string]any)
+            return core.NewClusterEventBusJetStream(ctx, gocmd, core.ClusterJetStreamConfig{
+                URL:     natsCfg["url"].(string),
+                Prefix:  natsCfg["prefix"].(string),
+                Service: "api-gateway",
+            })
+        },
+    })
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    app.DeployVerticle(NewApiVerticle())
+    app.Start()
+}
+```
+
+### Example 3: Premium Pattern (BaseVerticle)
+
+```go
+package main
+
+import (
+    "github.com/fluxorio/fluxor/pkg/core"
+    "github.com/fluxorio/fluxor/pkg/web"
+)
+
+// Premium Pattern: Embed BaseVerticle for lifecycle management
 type ApiVerticle struct {
+    *core.BaseVerticle // Embed for lifecycle hooks
     server *web.FastHTTPServer
 }
 
-func NewApiVerticle() *ApiVerticle { return &ApiVerticle{} }
+func NewApiVerticle() *ApiVerticle {
+    return &ApiVerticle{
+        BaseVerticle: core.NewBaseVerticle("api-gateway"),
+    }
+}
 
 func (v *ApiVerticle) Start(ctx core.FluxorContext) error {
-    // Get config (auto-injected from config.json)
-    addr := ":8080"
-    if val, ok := ctx.Config()["http_addr"].(string); ok {
-        addr = val
+    // Call base Start first
+    if err := v.BaseVerticle.Start(ctx); err != nil {
+        return err
     }
 
-    // Create HTTP server
-    v.server = web.NewFastHTTPServer(ctx.Vertx(), web.DefaultFastHTTPServerConfig(addr))
+    // Setup HTTP server
+    gocmd := ctx.GoCMD()
+    v.server = web.NewFastHTTPServer(gocmd, web.DefaultFastHTTPServerConfig(":8080"))
+    
     router := v.server.FastRouter()
-
-    // Define routes
     router.GETFast("/health", func(c *web.FastRequestContext) error {
         return c.JSON(200, map[string]any{"status": "ok"})
     })
 
-    router.POSTFast("/api/process", func(c *web.FastRequestContext) error {
-        // Use EventBus for service communication
-        reply, err := c.EventBus.Request("worker.process", c.RequestCtx.PostBody(), 5*time.Second)
-        if err != nil {
-            return c.JSON(502, map[string]any{"error": "service_unavailable"})
-        }
-        return c.JSON(200, reply.Body())
-    })
-
-    go v.server.Start()
-    return nil
+    return v.server.Start()
 }
 
 func (v *ApiVerticle) Stop(ctx core.FluxorContext) error {
     if v.server != nil {
-        return v.server.Stop()
+        v.server.Stop()
     }
-    return nil
+    return v.BaseVerticle.Stop(ctx)
 }
+```
+
+### Example 4: Hybrid Service (HTTP + EventBus)
+
+```go
+type PaymentVerticle struct {
+    *core.BaseVerticle
+    server *web.FastHTTPServer
+    bus    core.EventBus
+}
+
+func (v *PaymentVerticle) Start(ctx core.FluxorContext) error {
+    if err := v.BaseVerticle.Start(ctx); err != nil {
+        return err
+    }
+
+    v.bus = ctx.EventBus()
+    
+    // Setup HTTP server
+    v.server = web.NewFastHTTPServer(ctx.GoCMD(), web.DefaultFastHTTPServerConfig(":8081"))
+    router := v.server.FastRouter()
+    router.GETFast("/health", func(c *web.FastRequestContext) error {
+        return c.JSON(200, map[string]any{"status": "ok"})
+    })
+
+    // Setup EventBus consumer
+    consumer := v.bus.Consumer("payments.authorize")
+    consumer.Handler(func(c core.FluxorContext, msg core.Message) error {
+        // Process payment request
+        return msg.Reply(map[string]any{"ok": true})
+    })
+
+    return v.server.Start()
+}
+```
+
+### Example 5: Contract-Based Communication
+
+```go
+// common/contracts/events.go
+package contracts
+
+const AddressPaymentsAuthorize = "payments.authorize"
+
+type PaymentAuthorizeRequest struct {
+    PaymentID string `json:"paymentId"`
+    UserID    string `json:"userId"`
+    Amount    int64  `json:"amount"`
+    Currency  string `json:"currency"`
+}
+
+type PaymentAuthorizeReply struct {
+    OK     bool   `json:"ok"`
+    AuthID string `json:"authId,omitempty"`
+    Error  string `json:"error,omitempty"`
+}
+
+// api-gateway/verticles/api_gateway.go
+func (v *ApiVerticle) Start(ctx core.FluxorContext) error {
+    router.POSTFast("/payments/authorize", func(c *web.FastRequestContext) error {
+        var req contracts.PaymentAuthorizeRequest
+        if err := c.BindJSON(&req); err != nil {
+            return c.JSON(400, map[string]any{"error": "invalid_request"})
+        }
+
+        // Request-reply via EventBus
+        reply, err := c.EventBus.Request(contracts.AddressPaymentsAuthorize, req, 2*time.Second)
+        if err != nil {
+            return c.JSON(502, map[string]any{"error": "service_unavailable"})
+        }
+
+        var resp contracts.PaymentAuthorizeReply
+        core.JSONDecode(reply.Body().([]byte), &resp)
+        return c.JSON(200, resp)
+    })
+}
+```
+
+### Complete Examples
+
+See `examples/fluxor-project/` for complete working examples:
+
+- **`api-gateway/`** - API Gateway service with HTTP endpoints
+- **`payment-service/`** - Payment service with HTTP + EventBus consumer
+- **`flox-service/`** - Flow processing service
+- **`hellowork1/`** - Full-featured service with:
+  - File-based routing
+  - Go template engine
+  - Properties configuration
+  - Workflow engine integration
+  - AI chat functionality
+  - Rate limiting
+- **`all-in-one/`** - All services in single process
+- **`hellowork/`** - Event listener service
+
+**Run examples:**
+```bash
+# Start NATS server
+nats-server -js -p 4222
+
+# Run API Gateway
+cd examples/fluxor-project/api-gateway
+go run .
+
+# Run Payment Service (separate terminal)
+cd examples/fluxor-project/payment-service
+go run .
+
+# Or run all-in-one
+cd examples/fluxor-project/all-in-one
+go run .
 ```
 
 ### With NATS Cluster EventBus
 
 ```go
-import "context"
+import (
+    "context"
+    "github.com/fluxorio/fluxor/pkg/core"
+    "github.com/fluxorio/fluxor/pkg/fluxor"
+)
 
 func main() {
     app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
-        EventBusFactory: func(ctx context.Context, vertx core.Vertx, cfg map[string]any) (core.EventBus, error) {
-            return core.NewClusterEventBusJetStream(ctx, vertx, core.ClusterJetStreamConfig{
-                URL:     cfg["nats_url"].(string),
-                Prefix:  "myapp",
+        EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
+            natsCfg, _ := cfg["nats"].(map[string]any)
+            return core.NewClusterEventBusJetStream(ctx, gocmd, core.ClusterJetStreamConfig{
+                URL:     natsCfg["url"].(string),
+                Prefix:  natsCfg["prefix"].(string),
                 Service: "api-gateway",
             })
         },
@@ -426,6 +584,16 @@ func main() {
     app.DeployVerticle(NewApiVerticle())
     app.DeployVerticle(NewWorkerVerticle())
     app.Start()
+}
+```
+
+**config.json:**
+```json
+{
+  "nats": {
+    "url": "nats://127.0.0.1:4222",
+    "prefix": "myapp"
+  }
 }
 ```
 
@@ -546,6 +714,57 @@ go build -o enterprise cmd/enterprise/main.go
 - `GET /api/admin/metrics` - Server metrics (requires admin role)
 
 See [`cmd/enterprise/README.md`](cmd/enterprise/README.md) for complete documentation.
+
+## Examples
+
+### `examples/fluxor-project/` - Complete Microservices Example
+
+A comprehensive example demonstrating real-world patterns:
+
+**Services:**
+- **`api-gateway/`** - HTTP API Gateway that routes requests to backend services via EventBus
+- **`payment-service/`** - Payment processing service (HTTP + EventBus consumer)
+- **`flox-service/`** - Flow processing service with HTTP endpoints
+- **`hellowork1/`** - Full-featured service demonstrating:
+  - File-based routing (auto-routing from `html/` folder structure)
+  - Go template engine with properties injection
+  - Structured configuration (`application.properties` + `config.json`)
+  - Workflow engine integration
+  - AI chat functionality
+  - Rate limiting per IP
+  - Performance optimizations (ETag, gzip, caching)
+- **`hellowork/`** - Event listener service consuming from EventBus
+- **`all-in-one/`** - All services deployed in a single process
+
+**Patterns Demonstrated:**
+- ✅ MainVerticle pattern with cluster EventBus (NATS)
+- ✅ BaseVerticle premium pattern (lifecycle management)
+- ✅ Hybrid services (HTTP + EventBus consumers)
+- ✅ Contract-based communication (shared `common/contracts/`)
+- ✅ Configuration management (JSON + properties)
+- ✅ Phase-based initialization
+- ✅ Request-reply messaging
+- ✅ Pub/sub event broadcasting
+
+**Quick Start:**
+```bash
+# Start NATS server
+nats-server -js -p 4222
+
+# Option 1: Run services separately (distributed)
+cd examples/fluxor-project/api-gateway && go run .
+cd examples/fluxor-project/payment-service && go run .  # Separate terminal
+
+# Option 2: Run all-in-one (single process)
+cd examples/fluxor-project/all-in-one && go run .
+
+# Test API Gateway
+curl -X POST http://127.0.0.1:8080/payments/authorize \
+  -H 'content-type: application/json' \
+  -d '{"paymentId":"p_123","userId":"u_1","amount":1200,"currency":"VND"}'
+```
+
+See [`examples/fluxor-project/README.md`](examples/fluxor-project/README.md) for detailed documentation.
 
 ## Documentation
 

@@ -18,13 +18,22 @@ type OpenAIClient struct {
 
 func init() {
 	RegisterClientFactory(ProviderOpenAI, NewOpenAIClient)
+	RegisterClientFactory(ProviderGrok, NewOpenAIClient)   // Grok uses OpenAI-compatible API
+	RegisterClientFactory(ProviderGemini, NewOpenAIClient) // Gemini uses OpenAI-compatible API
 }
 
-// NewOpenAIClient creates a new OpenAI client
+// NewOpenAIClient creates a new OpenAI client (also supports Grok and Gemini via OpenAI-compatible API)
 func NewOpenAIClient(config Config) (LLMClient, error) {
-	// Set defaults
+	// Set defaults based on provider
 	if config.DefaultModel == "" {
-		config.DefaultModel = "gpt-3.5-turbo"
+		switch config.Provider {
+		case ProviderGrok:
+			config.DefaultModel = "grok-beta"
+		case ProviderGemini:
+			config.DefaultModel = "gemini-1.5-flash"
+		default:
+			config.DefaultModel = "gpt-3.5-turbo"
+		}
 	}
 	if config.Timeout == 0 {
 		config.Timeout = 60 * time.Second
@@ -35,8 +44,17 @@ func NewOpenAIClient(config Config) (LLMClient, error) {
 
 	// Create OpenAI client
 	openaiConfig := openai.DefaultConfig(config.APIKey)
+
+	// Set BaseURL based on provider
 	if config.BaseURL != "" {
 		openaiConfig.BaseURL = config.BaseURL
+	} else {
+		switch config.Provider {
+		case ProviderGrok:
+			openaiConfig.BaseURL = "https://api.x.ai/v1"
+		case ProviderGemini:
+			openaiConfig.BaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+		}
 	}
 
 	client := openai.NewClientWithConfig(openaiConfig)

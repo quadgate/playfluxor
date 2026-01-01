@@ -65,6 +65,25 @@ func LoadProperties(path string, target interface{}) error {
 	return applyPropertiesToStruct(props, target)
 }
 
+// getPropertyCaseInsensitive performs a case-insensitive lookup in the properties map
+// First tries exact match, then tries case-insensitive match
+func getPropertyCaseInsensitive(props map[string]string, key string) (string, bool) {
+	// Try exact match first (fast path)
+	if value, ok := props[key]; ok {
+		return value, true
+	}
+	
+	// Try case-insensitive match
+	keyLower := strings.ToLower(key)
+	for k, v := range props {
+		if strings.ToLower(k) == keyLower {
+			return v, true
+		}
+	}
+	
+	return "", false
+}
+
 // applyPropertiesToStruct applies properties map to struct using reflection
 // Fail-fast: Validates inputs before processing
 func applyPropertiesToStruct(props map[string]string, target interface{}) error {
@@ -116,7 +135,7 @@ func applyPropertiesRecursive(props map[string]string, prefix string, val reflec
 		if field.Kind() == reflect.Struct {
 			// Check if this is a time.Duration (special case)
 			if field.Type() == reflect.TypeOf(time.Duration(0)) {
-				if value, ok := props[propKey]; ok {
+				if value, ok := getPropertyCaseInsensitive(props, propKey); ok {
 					if err := setDurationField(field, value); err != nil {
 						return fmt.Errorf("failed to set duration field %s: %w", propKey, err)
 					}
@@ -132,7 +151,7 @@ func applyPropertiesRecursive(props map[string]string, prefix string, val reflec
 
 		// Handle pointers to structs
 		if field.Kind() == reflect.Ptr && field.Type().Elem().Kind() == reflect.Struct {
-			if value, ok := props[propKey]; ok && value != "" {
+			if value, ok := getPropertyCaseInsensitive(props, propKey); ok && value != "" {
 				if field.IsNil() {
 					field.Set(reflect.New(field.Type().Elem()))
 				}
@@ -143,8 +162,8 @@ func applyPropertiesRecursive(props map[string]string, prefix string, val reflec
 			continue
 		}
 
-		// Get property value
-		value, ok := props[propKey]
+		// Get property value (case-insensitive lookup)
+		value, ok := getPropertyCaseInsensitive(props, propKey)
 		if !ok || value == "" {
 			continue // Skip if not found or empty
 		}
