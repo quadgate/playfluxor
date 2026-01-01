@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/fluxorio/fluxor/pkg/core/concurrency"
 )
 
 // noOpHandler passes data through unchanged.
@@ -19,7 +21,21 @@ func setHandler(ctx context.Context, input *NodeInput) (*NodeOutput, error) {
 		return &NodeOutput{Data: input.Data}, nil
 	}
 
-	// Merge values into output
+	// Check if values should be stored in Variables instead of data flow
+	storeInVariables, _ := input.Config["storeInVariables"].(bool)
+
+	if storeInVariables {
+		// Store in ExecutionContext.Variables
+		if input.Context != nil && input.Context.Variables != nil {
+			for k, v := range values {
+				input.Context.Variables[k] = v
+			}
+		}
+		// Return input data unchanged (variables persist in context, not data flow)
+		return &NodeOutput{Data: input.Data}, nil
+	}
+
+	// Default behavior: Merge values into output data (backward compatible)
 	output := make(map[string]interface{})
 	if data, ok := input.Data.(map[string]interface{}); ok {
 		for k, v := range data {
@@ -31,6 +47,25 @@ func setHandler(ctx context.Context, input *NodeInput) (*NodeOutput, error) {
 	}
 
 	return &NodeOutput{Data: output}, nil
+}
+
+// variableHandler defines variables in the execution context.
+func variableHandler(ctx context.Context, input *NodeInput) (*NodeOutput, error) {
+	// Config should contain "values" map
+	values, ok := input.Config["values"].(map[string]interface{})
+	if !ok {
+		return &NodeOutput{Data: input.Data}, nil
+	}
+
+	// Store values in ExecutionContext.Variables
+	if input.Context != nil && input.Context.Variables != nil {
+		for k, v := range values {
+			input.Context.Variables[k] = v
+		}
+	}
+
+	// Return input data unchanged (variables persist in context, not data flow)
+	return &NodeOutput{Data: input.Data}, nil
 }
 
 // conditionHandler evaluates a condition and determines next nodes.
@@ -281,4 +316,172 @@ func switchHandler(ctx context.Context, input *NodeInput) (*NodeOutput, error) {
 		Data:      input.Data,
 		NextNodes: nextNodes,
 	}, nil
+}
+
+// CreateIfThenElseHandler creates an IF-THEN-ELSE handler with registry and executor reference.
+func CreateIfThenElseHandler(registry NodeRegistry, executor concurrency.Executor) NodeHandler {
+	return func(ctx context.Context, input *NodeInput) (*NodeOutput, error) {
+		return ifThenElseHandler(ctx, input, registry, executor)
+	}
+}
+
+// ifThenElseHandler executes structured IF-THEN-ELSE with inline branches.
+func ifThenElseHandler(ctx context.Context, input *NodeInput, registry NodeRegistry, executor concurrency.Executor) (*NodeOutput, error) {
+	// Config should contain:
+	// - "condition": {field, operator, value}
+	// - "then": array of node definitions
+	// - "else": array of node definitions (optional)
+
+	// Extract condition
+	conditionMap, ok := input.Config["condition"].(map[string]interface{})
+	if !ok {
+		return nil, fmt.Errorf("ifthenelse node requires 'condition' config with field, operator, and value")
+	}
+
+	field, _ := conditionMap["field"].(string)
+	operator, _ := conditionMap["operator"].(string)
+	expectedValue := conditionMap["value"]
+
+	// Get actual value from input data
+	var actualValue interface{}
+	if data, ok := input.Data.(map[string]interface{}); ok {
+		actualValue = data[field]
+	}
+
+	// Evaluate condition
+	result := evaluateCondition(actualValue, operator, expectedValue)
+
+	// Select branch based on condition
+	var branchNodes []interface{}
+	var branchName string
+	if result {
+		branchNodes, _ = input.Config["then"].([]interface{})
+		branchName = "then"
+	} else {
+		branchNodes, _ = input.Config["else"].([]interface{})
+		branchName = "else"
+	}
+
+	// If branch is empty, return input data unchanged
+	if len(branchNodes) == 0 {
+		return &NodeOutput{Data: input.Data}, nil
+	}
+
+	// Execute branch nodes in worker pool (blocking execution)
+	resultChan := make(chan struct {
+		data interface{}
+		err  error
+	}, 1)
+
+	// Create task to execute branch nodes
+	task := concurrency.NewNamedTask("ifthenelse-branch-"+branchName, func(taskCtx context.Context) error {
+		// Execute nodes in branch sequentially
+		currentData := input.Data
+		for i, nodeMap := range branchNodes {
+			// Check for cancellation
+			select {
+			case <-taskCtx.Done():
+				resultChan <- struct {
+					data interface{}
+					err  error
+				}{nil, taskCtx.Err()}
+				return taskCtx.Err()
+			default:
+			}
+
+			// Parse node definition
+			nodeDefMap, ok := nodeMap.(map[string]interface{})
+			if !ok {
+				err := fmt.Errorf("invalid node definition at index %d in %s branch", i, branchName)
+				resultChan <- struct {
+					data interface{}
+					err  error
+				}{nil, err}
+				return err
+			}
+
+			// Get node type
+			nodeTypeStr, ok := nodeDefMap["type"].(string)
+			if !ok {
+				err := fmt.Errorf("node at index %d in %s branch missing 'type'", i, branchName)
+				resultChan <- struct {
+					data interface{}
+					err  error
+				}{nil, err}
+				return err
+			}
+			nodeType := NodeType(nodeTypeStr)
+
+			// Get handler from registry
+			handler, ok := registry.Get(nodeType)
+			if !ok {
+				err := fmt.Errorf("unknown node type '%s' at index %d in %s branch", nodeTypeStr, i, branchName)
+				resultChan <- struct {
+					data interface{}
+					err  error
+				}{nil, err}
+				return err
+			}
+
+			// Extract config (optional)
+			config := make(map[string]interface{})
+			if cfg, ok := nodeDefMap["config"].(map[string]interface{}); ok {
+				config = cfg
+			}
+
+			// Create node input
+			nodeInput := &NodeInput{
+				Data:        currentData,
+				Context:     input.Context,
+				Config:      config,
+				TriggerData: input.TriggerData,
+			}
+
+			// Execute node
+			output, err := handler(taskCtx, nodeInput)
+			if err != nil {
+				err = fmt.Errorf("error executing node at index %d in %s branch: %w", i, branchName, err)
+				resultChan <- struct {
+					data interface{}
+					err  error
+				}{nil, err}
+				return err
+			}
+
+			// Check for stop signal
+			if output.Stop {
+				resultChan <- struct {
+					data interface{}
+					err  error
+				}{output.Data, nil}
+				return nil
+			}
+
+			// Use output data for next node
+			currentData = output.Data
+		}
+
+		// Return output from last executed node
+		resultChan <- struct {
+			data interface{}
+			err  error
+		}{currentData, nil}
+		return nil
+	})
+
+	// Submit task to executor
+	if err := executor.Submit(task); err != nil {
+		return nil, fmt.Errorf("failed to submit branch execution to worker pool: %w", err)
+	}
+
+	// Wait for task completion
+	select {
+	case result := <-resultChan:
+		if result.err != nil {
+			return nil, result.err
+		}
+		return &NodeOutput{Data: result.data}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }

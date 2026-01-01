@@ -31,6 +31,7 @@ type WorkflowDefinition struct {
 	Version     string                 `json:"version,omitempty"`
 	Nodes       []NodeDefinition       `json:"nodes"`
 	Settings    map[string]interface{} `json:"settings,omitempty"`
+	Variables   map[string]interface{} `json:"variables,omitempty"` // Workflow-level variables
 }
 
 // NodeDefinition defines a single node in the workflow.
@@ -64,10 +65,12 @@ const (
 	NodeTypeAI       NodeType = "ai"       // Generic AI API (OpenAI, Cursor, Anthropic, etc.)
 	NodeTypeEventBus NodeType = "eventbus" // Send to EventBus
 	NodeTypeSet      NodeType = "set"      // Set variables
+	NodeTypeVariable NodeType = "variable" // Define variables
 	NodeTypeCode     NodeType = "code"     // Execute code
 
 	// Flow control nodes
 	NodeTypeCondition   NodeType = "condition"   // If/else branching
+	NodeTypeIfThenElse  NodeType = "ifthenelse"  // Structured IF-THEN-ELSE with inline branches
 	NodeTypeSplit       NodeType = "split"       // Parallel execution
 	NodeTypeMerge       NodeType = "merge"       // Wait for multiple inputs
 	NodeTypeLoop        NodeType = "loop"        // Iterate over items

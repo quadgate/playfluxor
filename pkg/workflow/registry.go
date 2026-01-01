@@ -36,6 +36,7 @@ func (r *nodeRegistry) registerBuiltins() {
 	// Register all built-in node handlers
 	r.handlers[NodeTypeNoOp] = noOpHandler
 	r.handlers[NodeTypeSet] = setHandler
+	r.handlers[NodeTypeVariable] = variableHandler
 	r.handlers[NodeTypeCondition] = conditionHandler
 	r.handlers[NodeTypeWait] = waitHandler
 	r.handlers[NodeTypeError] = errorHandler

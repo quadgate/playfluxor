@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -20,22 +21,44 @@ func main() {
 
 	switch os.Args[1] {
 	case "new":
-		newCmd.Parse(os.Args[2:])
-		if newCmd.NArg() == 0 {
-			fmt.Fprintf(os.Stderr, "Error: app name is required\n\n")
-			fmt.Fprintf(os.Stderr, "Usage: fluxorcli new <appname>\n")
-			os.Exit(1)
+		// Check if this is "new workflow" command
+		if len(os.Args) >= 3 && os.Args[2] == "workflow" {
+			workflowCmd := flag.NewFlagSet("workflow", flag.ExitOnError)
+			workflowCmd.Parse(os.Args[3:])
+			if workflowCmd.NArg() == 0 {
+				fmt.Fprintf(os.Stderr, "Error: workflow name is required\n\n")
+				fmt.Fprintf(os.Stderr, "Usage: fluxorcli new workflow <workflow-name>\n")
+				os.Exit(1)
+			}
+			workflowName := workflowCmd.Arg(0)
+			if err := createNewWorkflow(workflowName); err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Printf("✅ Successfully created workflow '%s.json'\n", workflowName)
+			fmt.Printf("\nYou can now:\n")
+			fmt.Printf("  - Edit the workflow file: %s.json\n", workflowName)
+			fmt.Printf("  - Register it with a WorkflowVerticle\n")
+			fmt.Printf("  - Execute it via the workflow engine API\n\n")
+		} else {
+			// Existing app creation logic
+			newCmd.Parse(os.Args[2:])
+			if newCmd.NArg() == 0 {
+				fmt.Fprintf(os.Stderr, "Error: app name is required\n\n")
+				fmt.Fprintf(os.Stderr, "Usage: fluxorcli new <appname>\n")
+				os.Exit(1)
+			}
+			appName := newCmd.Arg(0)
+			if err := createNewApp(appName); err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Printf("✅ Successfully created Fluxor application '%s'\n", appName)
+			fmt.Printf("\nNext steps:\n")
+			fmt.Printf("  cd %s\n", appName)
+			fmt.Printf("  go mod tidy\n")
+			fmt.Printf("  go run .\n\n")
 		}
-		appName := newCmd.Arg(0)
-		if err := createNewApp(appName); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
-		}
-		fmt.Printf("✅ Successfully created Fluxor application '%s'\n", appName)
-		fmt.Printf("\nNext steps:\n")
-		fmt.Printf("  cd %s\n", appName)
-		fmt.Printf("  go mod tidy\n")
-		fmt.Printf("  go run .\n\n")
 	case "version", "-v", "--version":
 		fmt.Printf("fluxorcli version %s\n", version)
 	default:
@@ -47,8 +70,9 @@ func main() {
 func printUsage() {
 	fmt.Fprintf(os.Stderr, "Fluxor CLI - Create and manage Fluxor applications\n\n")
 	fmt.Fprintf(os.Stderr, "Usage:\n")
-	fmt.Fprintf(os.Stderr, "  fluxorcli new <appname>    Create a new Fluxor application\n")
-	fmt.Fprintf(os.Stderr, "  fluxorcli version          Show version\n\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli new <appname>           Create a new Fluxor application\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli new workflow <name>     Create a new workflow JSON file\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli version                 Show version\n\n")
 }
 
 func createNewApp(appName string) error {
@@ -85,6 +109,75 @@ func createNewApp(appName string) error {
 	// Create README.md
 	if err := createReadme(appName); err != nil {
 		return fmt.Errorf("failed to create README.md: %w", err)
+	}
+
+	return nil
+}
+
+// WorkflowDefinition represents a workflow JSON structure
+type WorkflowDefinition struct {
+	ID          string                 `json:"id"`
+	Name        string                 `json:"name"`
+	Description string                 `json:"description,omitempty"`
+	Version     string                 `json:"version,omitempty"`
+	Nodes       []NodeDefinition       `json:"nodes"`
+	Settings    map[string]interface{} `json:"settings,omitempty"`
+	Variables   map[string]interface{} `json:"variables,omitempty"`
+}
+
+// NodeDefinition represents a node in the workflow
+type NodeDefinition struct {
+	ID        string                 `json:"id"`
+	Type      string                 `json:"type"`
+	Name      string                 `json:"name,omitempty"`
+	Config    map[string]interface{} `json:"config,omitempty"`
+	Next      []string               `json:"next,omitempty"`
+	OnError   []string               `json:"onError,omitempty"`
+	TrueNext  []string               `json:"trueNext,omitempty"`
+	FalseNext []string               `json:"falseNext,omitempty"`
+}
+
+func createNewWorkflow(workflowName string) error {
+	// Validate workflow name
+	if workflowName == "" {
+		return fmt.Errorf("workflow name cannot be empty")
+	}
+
+	// Create filename with .json extension
+	filename := workflowName + ".json"
+
+	// Check if file already exists
+	if _, err := os.Stat(filename); err == nil {
+		return fmt.Errorf("file '%s' already exists", filename)
+	}
+
+	// Create workflow definition
+	workflow := WorkflowDefinition{
+		ID:   workflowName,
+		Name: workflowName,
+		Nodes: []NodeDefinition{
+			{
+				ID:   "start",
+				Type: "manual",
+				Next: []string{"process"},
+			},
+			{
+				ID:   "process",
+				Type: "noop",
+				Next: []string{},
+			},
+		},
+	}
+
+	// Marshal to JSON with indentation
+	data, err := json.MarshalIndent(workflow, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to marshal workflow: %w", err)
+	}
+
+	// Write to file
+	if err := os.WriteFile(filename, data, 0644); err != nil {
+		return fmt.Errorf("failed to write workflow file: %w", err)
 	}
 
 	return nil

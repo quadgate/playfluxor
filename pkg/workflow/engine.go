@@ -175,6 +175,13 @@ func (e *Engine) startExecution(ctx context.Context, workflowID string, input in
 		Variables:   make(map[string]interface{}),
 	}
 
+	// Initialize variables from workflow definition
+	if def.Variables != nil {
+		for k, v := range def.Variables {
+			execCtxData.Variables[k] = v
+		}
+	}
+
 	// Store input
 	if inputMap, ok := input.(map[string]interface{}); ok {
 		execCtxData.Data = inputMap

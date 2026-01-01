@@ -107,7 +107,8 @@ func main() {
 | `openai` | OpenAI API request | `apiKey`, `model`, `prompt`, `temperature`, `maxTokens` |
 | `ai` | Generic AI API (OpenAI, Cursor, Anthropic) | `provider`, `apiKey`, `model`, `prompt`, `temperature` |
 | `eventbus` | Send to EventBus | `address`, `action` (publish/send/request) |
-| `set` | Set variables | `values`: map of key-value pairs |
+| `set` | Set variables | `values`: map of key-value pairs, `storeInVariables`: bool (optional) |
+| `variable` | Define variables | `values`: map of key-value pairs |
 | `code` | Transform data | `transform`: transformation rules |
 | `subworkflow` | Execute nested workflow | `workflowId`, `inputField`, `outputField` |
 
@@ -116,6 +117,7 @@ func main() {
 | Type | Description | Config |
 |------|-------------|--------|
 | `condition` | If/else branch | `field`, `operator`, `value` |
+| `ifthenelse` | Structured IF-THEN-ELSE with inline branches | `condition`: {field, operator, value}, `then`: array of node definitions, `else`: array of node definitions |
 | `switch` | Multi-way branch | `field`, `cases`, `default` |
 | `split` | Parallel execution | (uses all `next` nodes) |
 | `merge` | Wait for inputs | `mode`: waitAll/waitAny |
@@ -146,6 +148,147 @@ func main() {
 - `exists` - Not null
 - `empty` - Is empty
 - `notEmpty` - Is not empty
+
+## Structured IF-THEN-ELSE Node
+
+The `ifthenelse` node allows defining conditional branches inline within a single node configuration. Unlike the `condition` node which requires separate nodes connected via `trueNext`/`falseNext`, the `ifthenelse` node executes inline node definitions from the "then" or "else" branches sequentially.
+
+### Configuration
+
+- `condition`: Object with `field`, `operator`, and `value` (same as condition node)
+- `then`: Array of node definitions to execute if condition is true
+- `else`: Array of node definitions to execute if condition is false (optional)
+
+### Example
+
+```json
+{
+  "id": "conditional-processing",
+  "type": "ifthenelse",
+  "config": {
+    "condition": {
+      "field": "amount",
+      "operator": "gt",
+      "value": 100
+    },
+    "then": [
+      {
+        "type": "set",
+        "config": {
+          "values": {"status": "premium", "tier": "gold"}
+        }
+      },
+      {
+        "type": "http",
+        "config": {
+          "url": "https://api.example.com/premium",
+          "method": "POST"
+        }
+      }
+    ],
+    "else": [
+      {
+        "type": "set",
+        "config": {
+          "values": {"status": "standard", "tier": "silver"}
+        }
+      }
+    ]
+  },
+  "next": ["notify"]
+}
+```
+
+Nodes in the `then` and `else` branches execute sequentially, with each node's output becoming the input to the next node. The final output from the branch is returned as the node's output.
+
+## Variables
+
+Variables provide a way to store values that persist throughout workflow execution and are accessible to all nodes via `input.Context.Variables`.
+
+### Variable Definition Methods
+
+1. **Workflow-level variables**: Define variables at the workflow definition level
+2. **set node with `storeInVariables`**: Use the `set` node with `storeInVariables: true` option
+3. **variable node**: Dedicated node type for defining variables
+
+### Workflow-Level Variables
+
+Define variables in the workflow definition JSON:
+
+```json
+{
+  "id": "my-workflow",
+  "name": "My Workflow",
+  "variables": {
+    "apiBaseUrl": "https://api.example.com",
+    "timeout": 30,
+    "apiKey": "secret-key"
+  },
+  "nodes": [...]
+}
+```
+
+These variables are initialized when the workflow execution starts and are available to all nodes.
+
+### Set Node with Variables
+
+The `set` node can store values in `ExecutionContext.Variables` using the `storeInVariables` option:
+
+```json
+{
+  "id": "set-vars",
+  "type": "set",
+  "config": {
+    "values": {
+      "userId": "123",
+      "status": "active"
+    },
+    "storeInVariables": true
+  },
+  "next": ["process"]
+}
+```
+
+When `storeInVariables` is `true`, values are stored in `ExecutionContext.Variables` instead of being merged into output data. When `false` or not set (default), values are merged into output data as before (backward compatible).
+
+### Variable Node
+
+The `variable` node is a dedicated node type for defining variables:
+
+```json
+{
+  "id": "define-vars",
+  "type": "variable",
+  "config": {
+    "values": {
+      "apiKey": "secret-key",
+      "retryCount": 3,
+      "maxRetries": 5
+    }
+  },
+  "next": ["use-vars"]
+}
+```
+
+The `variable` node stores values in `ExecutionContext.Variables` and returns input data unchanged (variables persist in context, not in data flow).
+
+### Accessing Variables
+
+Variables are accessible to all node handlers via `input.Context.Variables`:
+
+```go
+func myNodeHandler(ctx context.Context, input *NodeInput) (*NodeOutput, error) {
+    // Access variables
+    if input.Context != nil && input.Context.Variables != nil {
+        apiKey := input.Context.Variables["apiKey"]
+        timeout := input.Context.Variables["timeout"]
+        // Use variables...
+    }
+    // ...
+}
+```
+
+Variables persist throughout the workflow execution and are shared across all nodes in the same execution.
 
 ## Template Variables
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core"
+	"github.com/fluxorio/fluxor/pkg/core/concurrency"
 	"github.com/fluxorio/fluxor/pkg/web"
 )
 
@@ -16,6 +17,7 @@ type WorkflowVerticle struct {
 	functionRegistry *FunctionRegistry
 	server           *web.FastHTTPServer
 	httpAddr         string
+	executor         concurrency.Executor
 }
 
 // WorkflowVerticleConfig configures the workflow verticle.
@@ -58,6 +60,10 @@ func (v *WorkflowVerticle) Start(ctx core.FluxorContext) error {
 	// Create workflow engine with EventBus
 	v.engine = NewEngine(ctx.EventBus())
 
+	// Create executor for blocking operations (e.g., ifthenelse inline nodes)
+	executorConfig := concurrency.DefaultExecutorConfig()
+	v.executor = concurrency.NewExecutor(ctx.Context(), executorConfig)
+
 	// Register node handlers that require runtime dependencies
 	v.engine.RegisterNodeHandler(NodeTypeHTTP, HTTPNodeHandler)
 	v.engine.RegisterNodeHandler(NodeTypeOpenAI, OpenAINodeHandler)
@@ -67,6 +73,7 @@ func (v *WorkflowVerticle) Start(ctx core.FluxorContext) error {
 	v.engine.RegisterNodeHandler(NodeTypeEventBus, CreateEventBusHandler(ctx.EventBus()))
 	v.engine.RegisterNodeHandler(NodeTypeFunction, CreateFunctionHandler(v.functionRegistry))
 	v.engine.RegisterNodeHandler(NodeTypeCode, CodeNodeHandler)
+	v.engine.RegisterNodeHandler(NodeTypeIfThenElse, CreateIfThenElseHandler(v.engine.Registry(), v.executor))
 	v.engine.RegisterNodeHandler("filter", FilterNodeHandler)
 	v.engine.RegisterNodeHandler("map", MapNodeHandler(v.functionRegistry))
 	v.engine.RegisterNodeHandler("reduce", ReduceNodeHandler(v.functionRegistry))
@@ -104,6 +111,16 @@ func (v *WorkflowVerticle) Start(ctx core.FluxorContext) error {
 
 // Stop implements core.Verticle.
 func (v *WorkflowVerticle) Stop(ctx core.FluxorContext) error {
+	// Shutdown executor gracefully
+	if v.executor != nil {
+		shutdownCtx, cancel := context.WithTimeout(ctx.Context(), 10*time.Second)
+		defer cancel()
+		if err := v.executor.Shutdown(shutdownCtx); err != nil {
+			// Log error but continue with server shutdown
+			// Error might be timeout, which is acceptable during shutdown
+		}
+	}
+
 	if v.server != nil {
 		return v.server.Stop()
 	}
