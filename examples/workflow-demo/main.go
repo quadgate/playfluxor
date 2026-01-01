@@ -34,6 +34,17 @@ func main() {
 	wfVerticle.RegisterFunction("calculateDiscount", calculateDiscount)
 	wfVerticle.RegisterFunction("formatResponse", formatResponse)
 
+	// Register maintenance functions
+	wfVerticle.RegisterFunction("checkHealth", checkHealth)
+	wfVerticle.RegisterFunction("createBackup", createBackup)
+	wfVerticle.RegisterFunction("cleanupLogs", cleanupLogs)
+	wfVerticle.RegisterFunction("checkUpdates", checkUpdates)
+	wfVerticle.RegisterFunction("applyUpdates", applyUpdates)
+	wfVerticle.RegisterFunction("verifyUpdates", verifyUpdates)
+	wfVerticle.RegisterFunction("rollbackUpdates", rollbackUpdates)
+	wfVerticle.RegisterFunction("completeMaintenance", completeMaintenance)
+	wfVerticle.RegisterFunction("notifyMaintenance", notifyMaintenance)
+
 	app.DeployVerticle(wfVerticle)
 
 	// Deploy API gateway
@@ -53,6 +64,12 @@ func main() {
 	fmt.Println("")
 	fmt.Println("   # Check execution status")
 	fmt.Println("   curl http://localhost:8081/executions/{executionId}")
+	fmt.Println("")
+	fmt.Println("   # Create maintenance workflow")
+	fmt.Println(`   curl -X POST http://localhost:8081/workflows -H "Content-Type: application/json" -d @maintenance-workflow.json`)
+	fmt.Println("")
+	fmt.Println("   # Execute maintenance workflow")
+	fmt.Println(`   curl -X POST http://localhost:8080/api/maintenance -H "Content-Type: application/json" -d '{"target":"website","backupEnabled":true}'`)
 	fmt.Println("")
 
 	app.Start()
@@ -90,6 +107,391 @@ func formatResponse(data interface{}) (interface{}, error) {
 		"order":   order,
 		"message": "Order processed successfully",
 	}, nil
+}
+
+// Maintenance functions for website/system maintenance workflow
+
+func checkHealth(data interface{}) (interface{}, error) {
+	// Simulate health check
+	// In real implementation, this would check:
+	// - HTTP endpoint availability
+	// - Database connectivity
+	// - Disk space
+	// - Memory usage
+	// - Service status
+
+	config, _ := data.(map[string]interface{})
+	target, _ := config["target"].(string)
+	if target == "" {
+		target = "website"
+	}
+
+	// Simulate health check with 95% success rate
+	healthy := true
+	responseTime := 50 + time.Now().Unix()%100 // Simulated response time
+
+	result := map[string]interface{}{
+		"target":       target,
+		"healthy":      healthy,
+		"responseTime": responseTime,
+		"checkedAt":    time.Now().Format(time.RFC3339),
+		"checks": map[string]interface{}{
+			"http":      true,
+			"database":  true,
+			"diskSpace": true,
+			"memory":    true,
+		},
+	}
+
+	// Merge with input data
+	if config != nil {
+		for k, v := range config {
+			if _, exists := result[k]; !exists {
+				result[k] = v
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func createBackup(data interface{}) (interface{}, error) {
+	// Simulate backup creation
+	// In real implementation, this would:
+	// - Backup database
+	// - Backup files
+	// - Backup configuration
+	// - Store backup metadata
+
+	config, _ := data.(map[string]interface{})
+	target, _ := config["target"].(string)
+	if target == "" {
+		target = "website"
+	}
+
+	backupID := fmt.Sprintf("backup-%d", time.Now().Unix())
+	backupPath := fmt.Sprintf("/backups/%s/%s", target, backupID)
+
+	result := map[string]interface{}{
+		"target":        target,
+		"backupId":      backupID,
+		"backupPath":    backupPath,
+		"backupSuccess": true,
+		"backupSize":    1024 * 1024 * 500, // 500MB simulated
+		"backedUpAt":    time.Now().Format(time.RFC3339),
+		"components": []string{
+			"database",
+			"files",
+			"config",
+		},
+	}
+
+	// Merge with input data
+	if config != nil {
+		for k, v := range config {
+			if _, exists := result[k]; !exists {
+				result[k] = v
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func cleanupLogs(data interface{}) (interface{}, error) {
+	// Simulate log cleanup
+	// In real implementation, this would:
+	// - Remove old log files
+	// - Compress archived logs
+	// - Clean temporary files
+
+	config, _ := data.(map[string]interface{})
+	target, _ := config["target"].(string)
+	if target == "" {
+		target = "website"
+	}
+
+	// Simulate cleanup
+	filesRemoved := 15
+	spaceFreed := 1024 * 1024 * 100 // 100MB
+
+	result := map[string]interface{}{
+		"target":      target,
+		"cleanedAt":   time.Now().Format(time.RFC3339),
+		"filesRemoved": filesRemoved,
+		"spaceFreed":   spaceFreed,
+		"status":       "completed",
+	}
+
+	// Merge with input data
+	if config != nil {
+		for k, v := range config {
+			if _, exists := result[k]; !exists {
+				result[k] = v
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func checkUpdates(data interface{}) (interface{}, error) {
+	// Simulate update check
+	// In real implementation, this would:
+	// - Check for package updates
+	// - Check for security patches
+	// - Check for application updates
+
+	config, _ := data.(map[string]interface{})
+	target, _ := config["target"].(string)
+	if target == "" {
+		target = "website"
+	}
+
+	// Simulate update availability (30% chance)
+	updatesAvailable := time.Now().Unix()%10 < 3
+	updateCount := 0
+	if updatesAvailable {
+		updateCount = 3 + int(time.Now().Unix()%5)
+	}
+
+	result := map[string]interface{}{
+		"target":          target,
+		"updatesAvailable": updatesAvailable,
+		"updateCount":     updateCount,
+		"checkedAt":       time.Now().Format(time.RFC3339),
+		"updates": []map[string]interface{}{
+			{
+				"name":    "security-patch",
+				"version": "1.2.3",
+				"type":    "security",
+			},
+			{
+				"name":    "bug-fix",
+				"version": "1.2.4",
+				"type":    "patch",
+			},
+		},
+	}
+
+	// Merge with input data
+	if config != nil {
+		for k, v := range config {
+			if _, exists := result[k]; !exists {
+				result[k] = v
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func applyUpdates(data interface{}) (interface{}, error) {
+	// Simulate applying updates
+	// In real implementation, this would:
+	// - Download updates
+	// - Apply patches
+	// - Restart services if needed
+
+	config, _ := data.(map[string]interface{})
+	target, _ := config["target"].(string)
+	if target == "" {
+		target = "website"
+	}
+
+	updateCount, _ := config["updateCount"].(float64)
+	if updateCount == 0 {
+		updateCount = 2
+	}
+
+	result := map[string]interface{}{
+		"target":        target,
+		"updatesApplied": int(updateCount),
+		"appliedAt":     time.Now().Format(time.RFC3339),
+		"status":         "completed",
+		"restartRequired": false,
+	}
+
+	// Merge with input data
+	if config != nil {
+		for k, v := range config {
+			if _, exists := result[k]; !exists {
+				result[k] = v
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func verifyUpdates(data interface{}) (interface{}, error) {
+	// Simulate update verification
+	// In real implementation, this would:
+	// - Verify update integrity
+	// - Test system functionality
+	// - Check service health after updates
+
+	config, _ := data.(map[string]interface{})
+	target, _ := config["target"].(string)
+	if target == "" {
+		target = "website"
+	}
+
+	// Simulate verification (90% success rate)
+	updatesVerified := time.Now().Unix()%10 != 0
+
+	result := map[string]interface{}{
+		"target":         target,
+		"updatesVerified": updatesVerified,
+		"verifiedAt":     time.Now().Format(time.RFC3339),
+		"healthCheck":    updatesVerified,
+		"testsPassed":    updatesVerified,
+	}
+
+	// Merge with input data
+	if config != nil {
+		for k, v := range config {
+			if _, exists := result[k]; !exists {
+				result[k] = v
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func rollbackUpdates(data interface{}) (interface{}, error) {
+	// Simulate rollback
+	// In real implementation, this would:
+	// - Restore from backup
+	// - Revert changes
+	// - Restart services
+
+	config, _ := data.(map[string]interface{})
+	target, _ := config["target"].(string)
+	if target == "" {
+		target = "website"
+	}
+
+	backupID, _ := config["backupId"].(string)
+	if backupID == "" {
+		backupID = "backup-latest"
+	}
+
+	result := map[string]interface{}{
+		"target":      target,
+		"backupId":    backupID,
+		"rolledBackAt": time.Now().Format(time.RFC3339),
+		"status":       "completed",
+		"message":      "Updates rolled back successfully",
+	}
+
+	// Merge with input data
+	if config != nil {
+		for k, v := range config {
+			if _, exists := result[k]; !exists {
+				result[k] = v
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func completeMaintenance(data interface{}) (interface{}, error) {
+	// Complete maintenance and prepare summary
+	config, _ := data.(map[string]interface{})
+	target, _ := config["target"].(string)
+	if target == "" {
+		target = "website"
+	}
+
+	status := "completed"
+	if err, ok := config["error"].(string); ok && err != "" {
+		status = config["status"].(string)
+		if status == "" {
+			status = "failed"
+		}
+	}
+
+	result := map[string]interface{}{
+		"target":        target,
+		"status":        status,
+		"completedAt":   time.Now().Format(time.RFC3339),
+		"duration":      "5m 23s", // Simulated
+		"maintenanceId": fmt.Sprintf("maint-%d", time.Now().Unix()),
+		"summary": map[string]interface{}{
+			"healthCheck":  config["healthy"],
+			"backup":       config["backupSuccess"],
+			"cleanup":      true,
+			"updates":      config["updatesAvailable"],
+			"updatesApplied": config["updatesApplied"],
+		},
+	}
+
+	// Merge with input data
+	if config != nil {
+		for k, v := range config {
+			if _, exists := result[k]; !exists {
+				result[k] = v
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func notifyMaintenance(data interface{}) (interface{}, error) {
+	// Simulate notification
+	// In real implementation, this would:
+	// - Send email
+	// - Send Slack message
+	// - Create ticket
+	// - Log to monitoring system
+
+	config, _ := data.(map[string]interface{})
+	status, _ := config["status"].(string)
+	if status == "" {
+		status = "completed"
+	}
+
+	message := "Maintenance completed successfully"
+	if status != "completed" {
+		errMsg, _ := config["message"].(string)
+		if errMsg != "" {
+			message = errMsg
+		} else {
+			message = fmt.Sprintf("Maintenance %s", status)
+		}
+	}
+
+	result := map[string]interface{}{
+		"notifiedAt": time.Now().Format(time.RFC3339),
+		"status":     status,
+		"message":    message,
+		"channels": []string{
+			"email",
+			"slack",
+			"log",
+		},
+		"recipients": []string{
+			"admin@example.com",
+			"ops-team@example.com",
+		},
+	}
+
+	// Merge with input data
+	if config != nil {
+		for k, v := range config {
+			if _, exists := result[k]; !exists {
+				result[k] = v
+			}
+		}
+	}
+
+	log.Printf("🔔 Maintenance Notification: %s - %s", status, message)
+
+	return result, nil
 }
 
 // ApiGateway verticle
@@ -231,6 +633,42 @@ func (v *ApiGateway) Start(ctx core.FluxorContext) error {
 
 		return c.JSON(200, map[string]interface{}{
 			"executionId": execID,
+			"outputs":     execCtx.NodeOutputs,
+		})
+	})
+
+	router.POSTFast("/api/maintenance", func(c *web.FastRequestContext) error {
+		var input interface{}
+		if err := c.BindJSON(&input); err != nil {
+			return c.JSON(400, map[string]interface{}{"error": "invalid JSON"})
+		}
+
+		// Execute maintenance workflow
+		execID, err := v.wfVerticle.Engine().ExecuteWorkflow(c.Context(), "website-maintenance", input)
+		if err != nil {
+			return c.JSON(500, map[string]interface{}{"error": err.Error()})
+		}
+
+		// Wait a bit for workflow to start
+		time.Sleep(200 * time.Millisecond)
+
+		// Get result
+		execCtx, err := v.wfVerticle.Engine().GetExecution(execID)
+		if err != nil {
+			return c.JSON(500, map[string]interface{}{"error": err.Error()})
+		}
+
+		// Return execution info
+		if result, ok := execCtx.NodeOutputs["notify-success"]; ok {
+			return c.JSON(200, result)
+		}
+		if result, ok := execCtx.NodeOutputs["notify-failure"]; ok {
+			return c.JSON(500, result)
+		}
+
+		return c.JSON(200, map[string]interface{}{
+			"executionId": execID,
+			"status":      "running",
 			"outputs":     execCtx.NodeOutputs,
 		})
 	})
