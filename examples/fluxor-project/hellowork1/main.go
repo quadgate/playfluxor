@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -260,18 +261,16 @@ func (v *FlowListenerVerticle) loadConfig() (*AppConfig, error) {
 	}
 
 	// Step 5: Load from properties file (if exists)
+	// Fail-fast: Configuration file loading must succeed - do not continue with invalid config
 	if err := config.LoadProperties(configFile, cfg); err != nil {
-		// Log warning but continue with defaults
-		logger := core.NewDefaultLogger()
-		logger.Info(fmt.Sprintf("Config file not found, using defaults: %s", configFile))
-	} else {
-		cfg.SetSource(configFile)
-		// Store in cache if available
-		if cache != nil {
-			if data, err := json.Marshal(cfg); err == nil {
-				ctx := context.Background()
-				_ = cache.Set(ctx, cacheKey, data, cacheTTL)
-			}
+		return nil, fmt.Errorf("fail-fast: failed to load configuration from %s: %w", configFile, err)
+	}
+	cfg.SetSource(configFile)
+	// Store in cache if available
+	if cache != nil {
+		if data, err := json.Marshal(cfg); err == nil {
+			ctx := context.Background()
+			_ = cache.Set(ctx, cacheKey, data, cacheTTL)
 		}
 	}
 
@@ -529,10 +528,20 @@ func (v *FlowListenerVerticle) registerAIChatWorkflow() {
 		}
 	}
 
+	// For Gemini, set the correct base URL
+	if aiProvider == "gemini" {
+		baseURL := v.cfg.AI.BaseURL
+		if baseURL != "" {
+			aiConfig["baseURL"] = baseURL
+		} else {
+			aiConfig["baseURL"] = "https://generativelanguage.googleapis.com/v1"
+		}
+	}
+
 	var wf *workflow.WorkflowDefinition
 
 	if isTestMode {
-		// Register test function for mock responses
+		// Register test function that calls real AI API
 		v.wfVerticle.RegisterFunction("testAIChat", func(data interface{}) (interface{}, error) {
 			input, ok := data.(map[string]interface{})
 			if !ok {
@@ -541,17 +550,120 @@ func (v *FlowListenerVerticle) registerAIChatWorkflow() {
 
 			message, _ := input["message"].(string)
 			if message == "" {
-				return map[string]interface{}{"response": "Hello! I'm a test AI assistant. Please provide a message."}, nil
+				return map[string]interface{}{"response": "Hello! I'm an AI assistant. Please provide a message."}, nil
 			}
 
-			// Return mock response based on input
-			mockResponse := fmt.Sprintf("[TEST MODE] I received your message: \"%s\". This is a mock AI response for internal testing. The message was %d characters long.",
-				message, len(message))
+			// Call real AI API using the same config as the real workflow
+			// Build request payload
+			requestBody := map[string]interface{}{
+				"model": aiModel,
+				"messages": []map[string]interface{}{
+					{
+						"role":    "user",
+						"content": message,
+					},
+				},
+				"temperature": 0.7,
+				"max_tokens":  1000,
+			}
+
+			// Marshal request body
+			jsonBody, err := json.Marshal(requestBody)
+			if err != nil {
+				return map[string]interface{}{"response": fmt.Sprintf("Error preparing request: %v", err)}, nil
+			}
+
+			// Determine endpoint and base URL
+			var baseURL string
+			if baseURLVal, ok := aiConfig["baseURL"].(string); ok && baseURLVal != "" {
+				baseURL = baseURLVal
+			} else if v.cfg.AI.BaseURL != "" {
+				baseURL = v.cfg.AI.BaseURL
+			} else {
+				// Provider-specific defaults
+				switch aiProvider {
+				case "openai", "cursor":
+					baseURL = "https://api.openai.com/v1"
+				case "grok":
+					baseURL = "https://api.x.ai/v1"
+				case "gemini":
+					baseURL = "https://generativelanguage.googleapis.com/v1"
+				default:
+					baseURL = "https://api.openai.com/v1"
+				}
+			}
+			endpoint := "/chat/completions"
+			url := baseURL + endpoint
+
+			// Create HTTP request with timeout
+			reqCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+
+			req, err := http.NewRequestWithContext(reqCtx, "POST", url, bytes.NewReader(jsonBody))
+			if err != nil {
+				return map[string]interface{}{"response": fmt.Sprintf("Error creating request: %v", err)}, nil
+			}
+
+			// Set headers
+			req.Header.Set("Content-Type", "application/json")
+			if apiKey, ok := aiConfig["apiKey"].(string); ok && apiKey != "" {
+				req.Header.Set("Authorization", "Bearer "+apiKey)
+			} else {
+				return map[string]interface{}{"response": "API key not configured"}, nil
+			}
+
+			// Execute request
+			client := &http.Client{Timeout: 60 * time.Second}
+			resp, err := client.Do(req)
+			if err != nil {
+				return map[string]interface{}{"response": fmt.Sprintf("Error calling AI API: %v", err)}, nil
+			}
+			defer resp.Body.Close()
+
+			// Read response
+			respBody, err := io.ReadAll(resp.Body)
+			if err != nil {
+				return map[string]interface{}{"response": fmt.Sprintf("Error reading response: %v", err)}, nil
+			}
+
+			// Check for errors
+			if resp.StatusCode != http.StatusOK {
+				var errorResp map[string]interface{}
+				if err := json.Unmarshal(respBody, &errorResp); err == nil {
+					if errorMsg, ok := errorResp["error"].(map[string]interface{}); ok {
+						if msg, ok := errorMsg["message"].(string); ok {
+							return map[string]interface{}{"response": fmt.Sprintf("AI API error: %s", msg)}, nil
+						}
+					}
+				}
+				return map[string]interface{}{"response": fmt.Sprintf("AI API error: status %d", resp.StatusCode)}, nil
+			}
+
+			// Parse response
+			var responseData map[string]interface{}
+			if err := json.Unmarshal(respBody, &responseData); err != nil {
+				return map[string]interface{}{"response": fmt.Sprintf("Error parsing response: %v", err)}, nil
+			}
+
+			// Extract text from response
+			var aiResponse string
+			if choices, ok := responseData["choices"].([]interface{}); ok && len(choices) > 0 {
+				if choice, ok := choices[0].(map[string]interface{}); ok {
+					if msg, ok := choice["message"].(map[string]interface{}); ok {
+						if content, ok := msg["content"].(string); ok {
+							aiResponse = content
+						}
+					}
+				}
+			}
+
+			if aiResponse == "" {
+				aiResponse = "No response content received from AI"
+			}
 
 			return map[string]interface{}{
-				"response": mockResponse,
-				"testMode": true,
-				"provider": "test",
+				"response": aiResponse,
+				"provider": aiProvider,
 				"model":    aiModel,
 			}, nil
 		})
@@ -608,7 +720,7 @@ func (v *FlowListenerVerticle) registerAIChatWorkflow() {
 		logger.Error("Failed to register AI chat workflow:", err)
 	} else {
 		if isTestMode {
-			logger.Info(fmt.Sprintf("AI chat workflow registered successfully (TEST MODE - mock responses enabled, provider: %s, model: %s)", aiProvider, aiModel))
+			logger.Info(fmt.Sprintf("AI chat workflow registered successfully (TEST MODE - real AI responses, provider: %s, model: %s)", aiProvider, aiModel))
 		} else if aiApiKey != "" {
 			logger.Info(fmt.Sprintf("AI chat workflow registered successfully (provider: %s, model: %s, API key configured)", aiProvider, aiModel))
 		} else {
