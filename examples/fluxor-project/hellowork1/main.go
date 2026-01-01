@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/md5"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"os"
@@ -13,11 +14,96 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fluxorio/fluxor/pkg/config"
 	"github.com/fluxorio/fluxor/pkg/core"
 	"github.com/fluxorio/fluxor/pkg/fluxor"
 	"github.com/fluxorio/fluxor/pkg/web"
 	"github.com/fluxorio/fluxor/pkg/workflow"
 )
+
+// AppConfig extends BaseConfig with application-specific configuration
+type AppConfig struct {
+	*config.BaseConfig // Embed base config (Java-style inheritance)
+
+	// Application-specific sections
+	Workflow WorkflowConfig `config:"workflow"`
+	AI       AIConfig       `config:"ai"`
+	App      AppInfoConfig  `config:"app"`
+}
+
+// WorkflowConfig configuration section
+type WorkflowConfig struct {
+	Enabled bool          `default:"true" env:"WORKFLOW_ENABLED" description:"Enable workflow engine"`
+	ID      string        `default:"dynamic-content" env:"WORKFLOW_ID" validate:"required" description:"Default workflow ID"`
+	Timeout time.Duration `default:"2s" env:"WORKFLOW_TIMEOUT" description:"Workflow execution timeout"`
+}
+
+// AIConfig configuration section
+type AIConfig struct {
+	Provider string `default:"test" env:"AI_PROVIDER" validate:"oneof:test openai cursor" description:"AI provider"`
+	Model    string `default:"test-model" env:"AI_MODEL" description:"AI model name"`
+	APIKey   string `env:"AI_API_KEY" secret:"true" description:"AI API key (encrypted in logs)"`
+	TestMode bool   `default:"true" env:"AI_TEST_MODE" description:"Enable test mode (mock responses)"`
+	BaseURL  string `env:"AI_BASE_URL" description:"Custom AI API base URL"`
+}
+
+// AppInfoConfig configuration section
+type AppInfoConfig struct {
+	Title  string `default:"Hello from Hellowork1" env:"APP_TITLE" description:"Application title"`
+	Status string `default:"Running" env:"APP_STATUS" description:"Application status"`
+}
+
+// NewAppConfig creates a new AppConfig extending BaseConfig
+func NewAppConfig() *AppConfig {
+	return &AppConfig{
+		BaseConfig: config.NewBaseConfig(),
+		Workflow: WorkflowConfig{
+			Enabled: true,
+			ID:      "dynamic-content",
+			Timeout: 2 * time.Second,
+		},
+		AI: AIConfig{
+			Provider: "test",
+			Model:    "test-model",
+			TestMode: true,
+		},
+		App: AppInfoConfig{
+			Title:  "Hello from Hellowork1",
+			Status: "Running",
+		},
+	}
+}
+
+// AfterLoad is called after configuration is loaded
+func (ac *AppConfig) AfterLoad() error {
+	// Call parent's AfterLoad
+	if err := ac.BaseConfig.AfterLoad(); err != nil {
+		return err
+	}
+
+	// Custom post-load processing
+	if ac.AI.TestMode {
+		if ac.AI.APIKey == "" {
+			ac.AI.APIKey = "test-key" // Set test key if in test mode
+		}
+	}
+
+	return nil
+}
+
+// GetValidators returns validators for this configuration
+func (ac *AppConfig) GetValidators() []config.Validator {
+	// Get base validators
+	validators := ac.BaseConfig.GetValidators()
+
+	// Add application-specific validators
+	validators = append(validators,
+		config.RequiredFields("Workflow.ID"),
+		config.RangeValidator("Workflow.Timeout", float64(time.Second), float64(60*time.Second)),
+	)
+
+	return validators
+}
 
 // FlowListenerVerticle listens to events from flox service and serves HTTP
 type FlowListenerVerticle struct {
@@ -25,7 +111,8 @@ type FlowListenerVerticle struct {
 	server         *web.FastHTTPServer
 	bus            core.EventBus
 	addr           string
-	properties     map[string]string
+	cfg            *AppConfig        // Structured configuration
+	properties     map[string]string // Legacy properties map (for backward compatibility)
 	templates      map[string]*template.Template
 	fileModTimes   map[string]time.Time // Track file modification times for hot reload
 	htmlDir        string
@@ -61,6 +148,7 @@ func NewFlowListenerVerticle(wfVerticle *workflow.WorkflowVerticle) *FlowListene
 
 	return &FlowListenerVerticle{
 		BaseVerticle: core.NewBaseVerticle("flow-listener"),
+		cfg:          nil, // Will be loaded in Start()
 		properties:   make(map[string]string),
 		templates:    make(map[string]*template.Template),
 		fileModTimes: make(map[string]time.Time),
@@ -70,7 +158,131 @@ func NewFlowListenerVerticle(wfVerticle *workflow.WorkflowVerticle) *FlowListene
 	}
 }
 
-// loadProperties loads application.properties file
+// buildPropertiesMap builds legacy properties map from structured config for backward compatibility
+func (v *FlowListenerVerticle) buildPropertiesMap() {
+	if v.cfg == nil {
+		return
+	}
+	v.properties["service.name"] = v.cfg.Service.Name
+	v.properties["service.port"] = fmt.Sprintf("%d", v.cfg.Service.Port)
+	v.properties["server.addr"] = v.cfg.Server.Addr
+	v.properties["server.maxCCU"] = fmt.Sprintf("%d", v.cfg.Server.MaxCCU)
+	v.properties["server.utilizationPercent"] = fmt.Sprintf("%d", v.cfg.Server.UtilizationPercent)
+	v.properties["workflow.enabled"] = fmt.Sprintf("%v", v.cfg.Workflow.Enabled)
+	v.properties["workflow.id"] = v.cfg.Workflow.ID
+	v.properties["workflow.timeout"] = v.cfg.Workflow.Timeout.String()
+	v.properties["ai.provider"] = v.cfg.AI.Provider
+	v.properties["ai.model"] = v.cfg.AI.Model
+	v.properties["ai.apiKey"] = v.cfg.AI.APIKey
+	v.properties["ai.testMode"] = fmt.Sprintf("%v", v.cfg.AI.TestMode)
+	v.properties["ai.baseURL"] = v.cfg.AI.BaseURL
+	v.properties["app.title"] = v.cfg.App.Title
+	v.properties["status"] = v.cfg.App.Status
+}
+
+// loadConfig loads configuration using BaseConfig pattern with optional caching
+// Fail-fast: Validates and fails immediately on any error
+func (v *FlowListenerVerticle) loadConfig() (*AppConfig, error) {
+	// Fail-fast: Create config instance (extends BaseConfig)
+	cfg := NewAppConfig()
+	if cfg == nil {
+		return nil, fmt.Errorf("fail-fast: failed to create AppConfig")
+	}
+
+	// Step 1: Call BeforeLoad hook (for pre-processing)
+	// Fail-fast: If BeforeLoad fails, stop immediately
+	if err := cfg.BeforeLoad(); err != nil {
+		return nil, fmt.Errorf("fail-fast: before load hook failed: %w", err)
+	}
+
+	// Step 2: Apply defaults from struct tags
+	// Fail-fast: If defaults application fails, stop immediately
+	if err := config.ApplyDefaults(cfg); err != nil {
+		return nil, fmt.Errorf("fail-fast: failed to apply defaults: %w", err)
+	}
+
+	// Step 3: Determine config file path
+	configFile := "application.properties"
+	if cfg.Profile != "default" {
+		configFile = fmt.Sprintf("application-%s.properties", cfg.Profile)
+	}
+
+	// Step 4: Setup optional cache (memory cache by default, Redis if available)
+	var cache config.Cache
+	cacheKey := configFile
+	cacheTTL := 5 * time.Minute // Default TTL: 5 minutes
+
+	// Check if caching is enabled via environment variable
+	useCache := os.Getenv("APP_CONFIG_CACHE") != "false"
+	if useCache {
+		// Try to use Redis cache if available, otherwise use memory cache
+		// Note: Redis client would need to be provided by the application
+		// For now, we'll use memory cache as default
+		cache = config.NewMemoryCache()
+		cfg.SetCache(cache, cacheKey)
+
+		// Try to load from cache first
+		if err := config.LoadWithCache(configFile, cfg, cache, cacheKey, cacheTTL); err == nil {
+			// Successfully loaded from cache
+			cfg.SetSource(configFile + " (cached)")
+			cfg.SetLoaded()
+			logger := core.NewDefaultLogger()
+			logger.Info(fmt.Sprintf("Configuration loaded from cache: %s", cacheKey))
+			// Still need to apply env overrides and validate
+			goto applyOverrides
+		}
+		// Cache miss, continue to load from file
+	}
+
+	// Step 5: Load from properties file (if exists)
+	if err := config.LoadProperties(configFile, cfg); err != nil {
+		// Log warning but continue with defaults
+		logger := core.NewDefaultLogger()
+		logger.Info(fmt.Sprintf("Config file not found, using defaults: %s", configFile))
+	} else {
+		cfg.SetSource(configFile)
+		// Store in cache if available
+		if cache != nil {
+			if data, err := json.Marshal(cfg); err == nil {
+				ctx := context.Background()
+				_ = cache.Set(ctx, cacheKey, data, cacheTTL)
+			}
+		}
+	}
+
+applyOverrides:
+	// Step 6: Apply environment variable overrides
+	// Fail-fast: If env override fails, stop immediately
+	if err := config.ApplyEnvOverrides("APP", cfg); err != nil {
+		return nil, fmt.Errorf("fail-fast: failed to apply env overrides: %w", err)
+	}
+
+	// Step 7: Decrypt secrets (if any)
+	// Fail-fast: If secret decryption fails, stop immediately
+	if err := config.DecryptSecrets(cfg); err != nil {
+		return nil, fmt.Errorf("fail-fast: failed to decrypt secrets: %w", err)
+	}
+
+	// Step 8: Call AfterLoad hook (for post-processing)
+	// Fail-fast: If AfterLoad fails, stop immediately
+	if err := cfg.AfterLoad(); err != nil {
+		return nil, fmt.Errorf("fail-fast: after load hook failed: %w", err)
+	}
+
+	// Step 9: Validate configuration (using hook method)
+	// Fail-fast: If validation fails, stop immediately - do not proceed with invalid config
+	validators := cfg.GetValidators()
+	if err := config.Validate(cfg, validators...); err != nil {
+		return nil, fmt.Errorf("fail-fast: config validation failed: %w", err)
+	}
+
+	// Mark as loaded
+	cfg.SetLoaded()
+
+	return cfg, nil
+}
+
+// loadProperties loads application.properties file (legacy method for backward compatibility)
 func (v *FlowListenerVerticle) loadProperties(filePath string) error {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
@@ -204,20 +416,26 @@ func (v *FlowListenerVerticle) registerDynamicContentWorkflow() {
 }
 
 // registerAIChatWorkflow creates and registers an AI chat workflow
+// Fail-fast: Validates config is loaded before accessing AI config
 func (v *FlowListenerVerticle) registerAIChatWorkflow() {
 	logger := core.NewDefaultLogger()
 
-	// Get AI provider from properties (default to "openai")
-	aiProvider := v.properties["ai.provider"]
+	// Fail-fast: Config must be loaded
+	if v.cfg == nil {
+		logger.Error("fail-fast: configuration not loaded - cannot register AI chat workflow")
+		return
+	}
+
+	// Get AI configuration from structured config
+	aiProvider := v.cfg.AI.Provider
 	if aiProvider == "" {
 		aiProvider = "openai"
 	}
 
 	// Check for test mode
-	testMode := v.properties["ai.testMode"]
-	isTestMode := testMode == "true" || aiProvider == "test"
+	isTestMode := v.cfg.AI.TestMode || aiProvider == "test"
 
-	aiModel := v.properties["ai.model"]
+	aiModel := v.cfg.AI.Model
 	if aiModel == "" {
 		if aiProvider == "openai" || aiProvider == "test" {
 			aiModel = "gpt-3.5-turbo"
@@ -226,8 +444,8 @@ func (v *FlowListenerVerticle) registerAIChatWorkflow() {
 		}
 	}
 
-	// Get API key from properties or environment variable
-	aiApiKey := v.properties["ai.apiKey"]
+	// Get API key from config or environment variable
+	aiApiKey := v.cfg.AI.APIKey
 	if aiApiKey == "" {
 		// Try environment variable based on provider
 		if aiProvider == "cursor" {
@@ -261,8 +479,8 @@ func (v *FlowListenerVerticle) registerAIChatWorkflow() {
 	// For Cursor, check if custom baseURL is needed
 	if aiProvider == "cursor" {
 		// Cursor may use OpenAI-compatible endpoint or custom endpoint
-		// Allow override via properties
-		baseURL := v.properties["ai.baseURL"]
+		// Allow override via config
+		baseURL := v.cfg.AI.BaseURL
 		if baseURL != "" {
 			aiConfig["baseURL"] = baseURL
 		} else {
@@ -468,20 +686,42 @@ func (v *FlowListenerVerticle) registerChatAPIEndpoints() {
 }
 
 // executeWorkflow executes a workflow and returns the result
+// Fail-fast: Validates inputs and state before processing
 func (v *FlowListenerVerticle) executeWorkflow(workflowID string, input interface{}, timeout time.Duration) map[string]interface{} {
 	result := make(map[string]interface{})
 	result["status"] = "pending"
 	result["result"] = nil
 	result["error"] = nil
 
+	// Fail-fast: workflowID cannot be empty
+	if workflowID == "" {
+		result["status"] = "error"
+		result["error"] = "fail-fast: workflowID cannot be empty"
+		return result
+	}
+
+	// Fail-fast: timeout must be positive
+	if timeout <= 0 {
+		result["status"] = "error"
+		result["error"] = fmt.Sprintf("fail-fast: timeout must be positive, got %v", timeout)
+		return result
+	}
+
 	if v.wfVerticle == nil || v.ctx == nil {
 		result["status"] = "error"
-		result["error"] = "Workflow verticle not available"
+		result["error"] = "fail-fast: workflow verticle or context not available"
+		return result
+	}
+
+	// Fail-fast: Config must be loaded
+	if v.cfg == nil {
+		result["status"] = "error"
+		result["error"] = "fail-fast: configuration not loaded"
 		return result
 	}
 
 	// Check if workflow is enabled
-	if enabled, ok := v.properties["workflow.enabled"]; ok && enabled != "true" {
+	if !v.cfg.Workflow.Enabled {
 		result["status"] = "disabled"
 		return result
 	}
@@ -562,7 +802,24 @@ func (v *FlowListenerVerticle) executeWorkflow(workflowID string, input interfac
 
 // buildTemplateData builds data map for template rendering
 // Uses caching to avoid rebuilding on every request
+// Fail-fast: Validates config is loaded before building template data
 func (v *FlowListenerVerticle) buildTemplateData() map[string]interface{} {
+	// Fail-fast: Config must be loaded
+	if v.cfg == nil {
+		// Return minimal data if config not loaded
+		return map[string]interface{}{
+			"timestamp": time.Now().Format("2006-01-02 15:04:05.000"),
+			"service": map[string]interface{}{
+				"name": "unknown",
+				"port": "0",
+			},
+			"app": map[string]interface{}{
+				"title":  "Configuration not loaded",
+				"status": "Error",
+			},
+		}
+	}
+
 	// Check cache (valid for 1 second to allow timestamp updates)
 	v.dataMu.RLock()
 	if v.cachedData != nil && time.Since(v.cachedDataTime) < 1*time.Second {
@@ -588,39 +845,14 @@ func (v *FlowListenerVerticle) buildTemplateData() map[string]interface{} {
 	// Predefined variables
 	data["timestamp"] = time.Now().Format("2006-01-02 15:04:05.000")
 
-	// Build nested maps from properties (support dot notation)
-	// e.g., "service.name" -> data["service"]["name"]
-	nestedMaps := make(map[string]map[string]string)
-	for key, value := range v.properties {
-		parts := strings.Split(key, ".")
-		if len(parts) == 2 {
-			// Nested property: service.name
-			if nestedMaps[parts[0]] == nil {
-				nestedMaps[parts[0]] = make(map[string]string)
-			}
-			nestedMaps[parts[0]][parts[1]] = value
-		} else {
-			// Flat property: status
-			data[key] = value
-		}
+	// Build nested maps from structured config
+	data["service"] = map[string]interface{}{
+		"name": v.cfg.Service.Name,
+		"port": fmt.Sprintf("%d", v.cfg.Service.Port),
 	}
-
-	// Add nested maps to data
-	for key, nestedMap := range nestedMaps {
-		data[key] = nestedMap
-	}
-
-	// Ensure service map exists (for predefined service.name and service.port)
-	if data["service"] == nil {
-		data["service"] = make(map[string]string)
-	}
-	if serviceMap, ok := data["service"].(map[string]string); ok {
-		if serviceMap["name"] == "" {
-			serviceMap["name"] = "hellowork1"
-		}
-		if serviceMap["port"] == "" {
-			serviceMap["port"] = "8083"
-		}
+	data["app"] = map[string]interface{}{
+		"title":  v.cfg.App.Title,
+		"status": v.cfg.App.Status,
 	}
 
 	// Execute workflow to get dynamic content
@@ -636,20 +868,22 @@ func (v *FlowListenerVerticle) buildTemplateData() map[string]interface{} {
 }
 
 // executeWorkflowForTemplate executes workflow and adds results to template data
+// Fail-fast: Validates config is loaded before accessing workflow config
 func (v *FlowListenerVerticle) executeWorkflowForTemplate(data map[string]interface{}) {
-	// Get workflow configuration from properties
-	workflowID := v.properties["workflow.id"]
+	// Fail-fast: Config must be loaded
+	if v.cfg == nil {
+		return // Silently skip if config not loaded (template will work without workflow)
+	}
+
+	// Get workflow configuration from structured config
+	workflowID := v.cfg.Workflow.ID
 	if workflowID == "" {
 		workflowID = "dynamic-content" // Default workflow ID
 	}
 
-	// Get timeout from properties
-	timeoutStr := v.properties["workflow.timeout"]
-	if timeoutStr == "" {
-		timeoutStr = "2s" // Default 2 seconds
-	}
-	timeout, err := time.ParseDuration(timeoutStr)
-	if err != nil {
+	// Get timeout from config
+	timeout := v.cfg.Workflow.Timeout
+	if timeout <= 0 {
 		timeout = 2 * time.Second // Fallback to 2 seconds
 	}
 
@@ -872,57 +1106,164 @@ func (v *FlowListenerVerticle) watchFiles(ctx context.Context) {
 }
 
 func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
-	// Call base Start first to setup event loop
+	logger := core.NewDefaultLogger()
+
+	// ============================================================================
+	// Phase 0: Configuration Loading (NEW - FIRST)
+	// ============================================================================
+	// Purpose: Load all configuration BEFORE any component initialization
+	// Dependencies: None (this must happen first)
+	// ============================================================================
+
+	logger.Info("Phase 0: Loading configuration...")
+	cfg, err := v.loadConfig()
+	// Fail-fast: Configuration loading must succeed - do not continue with invalid config
+	if err != nil {
+		return fmt.Errorf("fail-fast: configuration loading failed: %w", err)
+	}
+
+	// Fail-fast: Config cannot be nil after successful load
+	if cfg == nil {
+		return fmt.Errorf("fail-fast: configuration is nil after successful load")
+	}
+
+	logger.Info(fmt.Sprintf("Configuration loaded successfully from: %s", cfg.GetSource()))
+	// Log configuration summary
+	logger.Info(fmt.Sprintf("Service: %s:%d", cfg.Service.Name, cfg.Service.Port))
+	logger.Info(fmt.Sprintf("Server: %s (maxCCU=%d, utilization=%d%%)", cfg.Server.Addr, cfg.Server.MaxCCU, cfg.Server.UtilizationPercent))
+	logger.Info(fmt.Sprintf("Workflow: enabled=%v, id=%s", cfg.Workflow.Enabled, cfg.Workflow.ID))
+	logger.Info(fmt.Sprintf("AI: provider=%s, model=%s, testMode=%v", cfg.AI.Provider, cfg.AI.Model, cfg.AI.TestMode))
+	v.cfg = cfg
+
+	// Build legacy properties map for backward compatibility
+	v.properties = make(map[string]string)
+	v.buildPropertiesMap()
+
+	// ============================================================================
+	// Phase 1: Core Initialization
+	// ============================================================================
+	// Purpose: Setup base verticle infrastructure and context
+	// Dependencies: Phase 0 (config loaded)
+	// ============================================================================
+
+	// Setup base verticle event loop (must be called first)
 	if err := v.BaseVerticle.Start(ctx); err != nil {
 		return err
 	}
 
-	logger := core.NewDefaultLogger()
 	logger.Info("FlowListenerVerticle Started")
 
+	// Store context references for use in other phases
 	v.ctx = ctx
 	v.bus = ctx.EventBus()
 	gocmd := ctx.GoCMD()
 
-	// Load properties file FIRST (before registering workflows that depend on properties)
-	if err := v.loadProperties("application.properties"); err != nil {
-		logger.Error("Failed to load properties file:", err)
-		// Continue with empty properties
-	} else {
-		logger.Info("Properties file loaded successfully")
-	}
+	// ============================================================================
+	// Phase 3: Workflow Engine Setup
+	// ============================================================================
+	// Purpose: Initialize workflow-related components
+	// Dependencies: Phase 2 (properties must be loaded first)
+	// ============================================================================
 
-	// Register workflow if workflow verticle is available (after properties are loaded)
+	logger.Info("Phase 3: Setting up workflow engine...")
 	if v.wfVerticle != nil {
-		// Register manual node handler (passes data through)
+		// Register manual node handler (passes data through unchanged)
+		// This handler is required for workflows that start with "manual" nodes
 		v.wfVerticle.Engine().RegisterNodeHandler(workflow.NodeTypeManual, func(ctx context.Context, input *workflow.NodeInput) (*workflow.NodeOutput, error) {
 			return &workflow.NodeOutput{Data: input.Data}, nil
 		})
+
+		// Register workflows (these depend on properties loaded in Phase 2)
 		v.registerDynamicContentWorkflow()
 		v.registerAIChatWorkflow()
+		logger.Info("Phase 3: Workflow engine setup complete")
+	} else {
+		logger.Info("Phase 3: Workflow verticle not available, skipping workflow setup")
 	}
 
-	// Setup HTTP server address - hardcode port :8083
-	v.addr = ":8083"
+	// ============================================================================
+	// Phase 4: HTTP Server Creation
+	// ============================================================================
+	// Purpose: Create HTTP server infrastructure
+	// Dependencies: Phase 0 (config loaded), Phase 1 (GoCMD needed to create server)
+	// ============================================================================
 
-	// Create FastHTTPServer using context's GoCMD
-	logger.Info("Setting up HTTP server on:", v.addr)
-	cfg := web.DefaultFastHTTPServerConfig(v.addr)
-	v.server = web.NewFastHTTPServer(gocmd, cfg)
+	logger.Info("Phase 4: Creating HTTP server...")
 
-	// Setup routes on the server's router
+	// Fail-fast: Config must be loaded before server creation
+	if v.cfg == nil {
+		return fmt.Errorf("fail-fast: configuration not loaded - cannot create server")
+	}
+
+	// Fail-fast: Server address cannot be empty
+	if v.cfg.Server.Addr == "" {
+		return fmt.Errorf("fail-fast: server address cannot be empty")
+	}
+
+	// Fail-fast: MaxCCU must be positive
+	if v.cfg.Server.MaxCCU <= 0 {
+		return fmt.Errorf("fail-fast: server maxCCU must be positive, got %d", v.cfg.Server.MaxCCU)
+	}
+
+	// Fail-fast: UtilizationPercent must be in valid range
+	if v.cfg.Server.UtilizationPercent < 1 || v.cfg.Server.UtilizationPercent > 100 {
+		return fmt.Errorf("fail-fast: server utilizationPercent must be between 1 and 100, got %d", v.cfg.Server.UtilizationPercent)
+	}
+
+	// Set server address from config
+	v.addr = v.cfg.Server.Addr
+
+	// Create FastHTTPServer instance using config values
+	serverCfg := web.CCUBasedConfigWithUtilization(
+		v.cfg.Server.Addr,
+		v.cfg.Server.MaxCCU,
+		v.cfg.Server.UtilizationPercent,
+	)
+	// Override timeouts and buffer sizes from config
+	serverCfg.ReadTimeout = v.cfg.Server.ReadTimeout
+	serverCfg.WriteTimeout = v.cfg.Server.WriteTimeout
+	serverCfg.MaxConns = v.cfg.Server.MaxConns
+	serverCfg.ReadBufferSize = v.cfg.Server.ReadBufferSize
+	serverCfg.WriteBufferSize = v.cfg.Server.WriteBufferSize
+
+	v.server = web.NewFastHTTPServer(gocmd, serverCfg)
+	logger.Info(fmt.Sprintf("Server configured: addr=%s, maxCCU=%d, utilization=%d%%, workers=%d, queue=%d",
+		serverCfg.Addr, v.cfg.Server.MaxCCU, v.cfg.Server.UtilizationPercent, serverCfg.Workers, serverCfg.MaxQueue))
+
+	// Get router from server (required before registering routes)
 	v.router = v.server.FastRouter()
+	logger.Info(fmt.Sprintf("Phase 4: HTTP server created on %s", v.addr))
 
-	// Register chat API endpoints (must be after router is initialized)
+	// ============================================================================
+	// Phase 5: Route Registration
+	// ============================================================================
+	// Purpose: Register all HTTP routes and endpoints
+	// Dependencies: Phase 4 (router must be initialized)
+	// ============================================================================
+
+	logger.Info("Phase 5: Registering routes...")
+
+	// Register API endpoints (requires router from Phase 4)
 	if v.wfVerticle != nil {
 		v.registerChatAPIEndpoints()
 	}
 
-	// Initial load of templates
+	// Register template-based routes (also requires router)
 	v.reloadTemplates()
+	logger.Info("Phase 5: Routes registered")
 
-	// Start file watcher for hot reload (check every 2 seconds)
+	// ============================================================================
+	// Phase 6: Background Services
+	// ============================================================================
+	// Purpose: Start background tasks that don't block initialization
+	// Dependencies: Phase 4 (file watcher may need router, but runs in background)
+	// ============================================================================
+
+	logger.Info("Phase 6: Starting background services...")
+
+	// Start file watcher for hot reload (runs in separate goroutine)
 	go v.watchFiles(ctx.Context())
+	logger.Info("Phase 6: Background services started")
 
 	// Listen to flox.process events
 	// logger.Info("Starting EventBus consumer on address:", contracts.AddressFloxProcess)
@@ -969,15 +1310,23 @@ func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
 	// 	return nil
 	// })
 
+	// ============================================================================
+	// Phase 7: Server Startup
+	// ============================================================================
+	// Purpose: Start the HTTP server to accept connections
+	// Dependencies: Phase 5 (all routes must be registered before accepting requests)
+	// ============================================================================
+
+	logger.Info("Phase 7: Starting HTTP server...")
 	logger.Info("FlowListenerVerticle ready - listening to events")
 
-	// Start HTTP server - blocking operation, but framework calls Start() in goroutine
-	logger.Info("Starting HTTP server on:", v.addr)
+	// Start HTTP server (blocking operation, but framework calls Start() in goroutine)
 	if err := v.server.Start(); err != nil {
 		logger.Error("HTTP server failed to start:", err)
 		return err
 	}
 
+	logger.Info("Phase 7: HTTP server started successfully")
 	return nil
 }
 

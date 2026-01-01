@@ -65,9 +65,23 @@ func (bv *BaseVerticle) Start(ctx FluxorContext) error {
 
 	// Create event loop for this verticle (1 worker = sequential processing)
 	// Each verticle has its own event loop - events are processed sequentially
+	//
+	// Race-Free Guarantee:
+	// - Workers: 1 ensures only one goroutine processes tasks from the queue
+	// - Go channels guarantee only one receiver gets each message (serialization)
+	// - All tasks execute sequentially in the same goroutine (no concurrent access)
+	// - This matches the explicit channel-based event loop pattern:
+	//     for {
+	//         select {
+	//         case task := <-taskChan:
+	//             task.Execute()  // Sequential - no race conditions
+	//         case <-ctx.Done():
+	//             return
+	//         }
+	//     }
 	gocmdCtx := ctx.GoCMD().Context()
 	eventLoopConfig := concurrency.ExecutorConfig{
-		Workers:   1,    // Single worker = sequential processing (event loop)
+		Workers:   1,    // Single worker = sequential processing (event loop) - ensures race-free operation
 		QueueSize: 1000, // Queue size for events
 	}
 	bv.eventLoop = concurrency.NewExecutor(gocmdCtx, eventLoopConfig)
@@ -208,7 +222,9 @@ func (bv *BaseVerticle) EventLoop() concurrency.Executor {
 }
 
 // RunOnEventLoop executes a task on this verticle's event loop
-// Tasks are processed sequentially (single worker)
+// Tasks are processed sequentially (single worker) - ensures race-free operation
+// All tasks submitted via this method execute in the same goroutine, preventing
+// concurrent access to verticle state
 func (bv *BaseVerticle) RunOnEventLoop(task concurrency.Task) error {
 	// Fail-fast: task cannot be nil
 	if task == nil {

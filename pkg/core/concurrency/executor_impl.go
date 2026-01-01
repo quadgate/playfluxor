@@ -82,18 +82,38 @@ func (e *defaultExecutor) startWorkers() {
 }
 
 // worker processes tasks from the queue (hides channel operations)
+// Implements the event loop pattern for race-free sequential task processing:
+//
+// Event Loop Pattern (Race-Free Guarantee):
+// - This is the classic Go event loop: for { select { case task := <-chan: ... } }
+// - With Workers=1, only one goroutine runs this loop, ensuring sequential execution
+// - Go channels guarantee only one receiver gets each message (serialization)
+// - Tasks execute one at a time in the same goroutine (no concurrent access)
+//
+// Equivalent to explicit pattern:
+//     func (v *BaseVerticle) eventLoop() {
+//         for {
+//             select {
+//             case msg := <-v.inbox:           // Message từ EventBus
+//                 v.handleMessage(msg)         // Xử lý tuần tự – KHÔNG concurrent
+//             case <-v.ctx.Done():             // Stop signal
+//                 v.cleanup()
+//                 return
+//             }
+//         }
+//     }
 func (e *defaultExecutor) worker(id int) {
 	defer e.wg.Done()
 
 	for {
 		select {
-		case task, ok := <-e.taskChan: // Hidden: channel receive
+		case task, ok := <-e.taskChan: // Hidden: channel receive - serializes task delivery
 			if !ok {
 				return // Channel closed
 			}
 			atomic.AddInt64(&e.queuedTasks, -1)
 
-			// Execute task
+			// Execute task sequentially (race-free: only one worker processes tasks when Workers=1)
 			if err := task.Execute(e.ctx); err != nil {
 				// Don't log context.Canceled or ErrMailboxClosed - they're expected during shutdown
 				if !errors.Is(err, context.Canceled) && !errors.Is(err, ErrMailboxClosed) {
@@ -103,7 +123,7 @@ func (e *defaultExecutor) worker(id int) {
 			atomic.AddInt64(&e.completedTasks, 1)
 
 		case <-e.ctx.Done():
-			return
+			return // Context cancelled - graceful shutdown
 		}
 	}
 }

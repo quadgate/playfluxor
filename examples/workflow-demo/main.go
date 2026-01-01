@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"time"
@@ -103,6 +104,12 @@ func NewApiGateway(wfVerticle *workflow.WorkflowVerticle) *ApiGateway {
 }
 
 func (v *ApiGateway) Start(ctx core.FluxorContext) error {
+	// Register manual node handler FIRST, before creating workflows
+	// This ensures the handler is available when workflows execute
+	v.wfVerticle.Engine().RegisterNodeHandler(workflow.NodeTypeManual, func(ctx context.Context, input *workflow.NodeInput) (*workflow.NodeOutput, error) {
+		return &workflow.NodeOutput{Data: input.Data}, nil
+	})
+
 	// Create the order-processing workflow programmatically
 	wf := workflow.NewWorkflowBuilder("order-processing", "Order Processing Workflow").
 		AddNode("start", "manual").
