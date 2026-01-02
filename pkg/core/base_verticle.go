@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core/concurrency"
-	"github.com/fluxorio/fluxor/pkg/core/failfast"
 )
 
 // BaseVerticle provides a Java-style abstract base class for verticles
@@ -133,110 +132,4 @@ func (bv *BaseVerticle) doStart(ctx FluxorContext) error {
 // Kept for backward compatibility
 func (bv *BaseVerticle) doStop(ctx FluxorContext) error {
 	return nil
-}
-
-// Name returns the verticle name
-func (bv *BaseVerticle) Name() string {
-	bv.mu.RLock()
-	defer bv.mu.RUnlock()
-	return bv.name
-}
-
-// Context returns the FluxorContext (set during Start)
-func (bv *BaseVerticle) Context() FluxorContext {
-	bv.mu.RLock()
-	defer bv.mu.RUnlock()
-	return bv.ctx
-}
-
-// EventBus returns the EventBus reference
-func (bv *BaseVerticle) EventBus() EventBus {
-	bv.mu.RLock()
-	defer bv.mu.RUnlock()
-	return bv.eventBus
-}
-
-// GoCMD returns the GoCMD reference (kept as GoCMD for backward compatibility)
-func (bv *BaseVerticle) GoCMD() GoCMD {
-	bv.mu.RLock()
-	defer bv.mu.RUnlock()
-	return bv.gocmd
-}
-
-// IsStarted returns whether the verticle has been started
-func (bv *BaseVerticle) IsStarted() bool {
-	bv.mu.RLock()
-	defer bv.mu.RUnlock()
-	return bv.started
-}
-
-// IsStopped returns whether the verticle has been stopped
-func (bv *BaseVerticle) IsStopped() bool {
-	bv.mu.RLock()
-	defer bv.mu.RUnlock()
-	return bv.stopped
-}
-
-// RegisterConsumer registers a consumer for automatic cleanup
-// This is a convenience method for subclasses
-func (bv *BaseVerticle) RegisterConsumer(consumer Consumer) {
-	// Fail-fast: consumer cannot be nil
-	failfast.NotNil(consumer, "consumer")
-	bv.mu.Lock()
-	defer bv.mu.Unlock()
-	bv.consumers = append(bv.consumers, consumer)
-}
-
-// Consumer creates and registers a consumer for the given address
-// Returns the consumer for further configuration
-func (bv *BaseVerticle) Consumer(address string) Consumer {
-	// Fail-fast: verticle must be started
-	failfast.NotNil(bv.eventBus, "eventBus (verticle not started - cannot create consumer)")
-	consumer := bv.eventBus.Consumer(address)
-	bv.RegisterConsumer(consumer)
-	return consumer
-}
-
-// Publish is a convenience method to publish messages
-func (bv *BaseVerticle) Publish(address string, body interface{}) error {
-	if bv.eventBus == nil {
-		return &EventBusError{Code: "NOT_STARTED", Message: "verticle not started"}
-	}
-	return bv.eventBus.Publish(address, body)
-}
-
-// Send is a convenience method to send messages
-func (bv *BaseVerticle) Send(address string, body interface{}) error {
-	if bv.eventBus == nil {
-		return &EventBusError{Code: "NOT_STARTED", Message: "verticle not started"}
-	}
-	return bv.eventBus.Send(address, body)
-}
-
-// EventLoop returns the event loop executor for this verticle
-// Each verticle has its own event loop for sequential event processing
-func (bv *BaseVerticle) EventLoop() concurrency.Executor {
-	bv.mu.RLock()
-	defer bv.mu.RUnlock()
-	return bv.eventLoop
-}
-
-// RunOnEventLoop executes a task on this verticle's event loop
-// Tasks are processed sequentially (single worker) - ensures race-free operation
-// All tasks submitted via this method execute in the same goroutine, preventing
-// concurrent access to verticle state
-func (bv *BaseVerticle) RunOnEventLoop(task concurrency.Task) error {
-	// Fail-fast: task cannot be nil
-	if task == nil {
-		return &EventBusError{Code: "INVALID_TASK", Message: "task cannot be nil"}
-	}
-	bv.mu.RLock()
-	eventLoop := bv.eventLoop
-	bv.mu.RUnlock()
-
-	if eventLoop == nil {
-		return &EventBusError{Code: "NOT_STARTED", Message: "verticle not started - event loop not available"}
-	}
-
-	return eventLoop.Submit(task)
 }
