@@ -45,6 +45,9 @@ func main() {
 	wfVerticle.RegisterFunction("completeMaintenance", completeMaintenance)
 	wfVerticle.RegisterFunction("notifyMaintenance", notifyMaintenance)
 
+	// Register PHP script execution function
+	wfVerticle.RegisterFunction("executePHP", executePHPScript)
+
 	app.DeployVerticle(wfVerticle)
 
 	// Deploy API gateway

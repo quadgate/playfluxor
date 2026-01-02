@@ -109,3 +109,73 @@ func TestWorkerPool_Workers(t *testing.T) {
 		t.Errorf("Workers() = %d, want 5", pool.Workers())
 	}
 }
+
+func TestWorkerPool_Stats(t *testing.T) {
+	ctx := context.Background()
+	config := WorkerPoolConfig{
+		Workers:   3,
+		QueueSize: 20,
+	}
+
+	pool := NewWorkerPool(ctx, config)
+	pool.Start()
+	defer pool.Stop(context.Background())
+
+	stats := pool.Stats()
+
+	if stats.ActiveWorkers != 3 {
+		t.Errorf("Stats().ActiveWorkers = %d, want 3", stats.ActiveWorkers)
+	}
+
+	if stats.QueueCapacity != 20 {
+		t.Errorf("Stats().QueueCapacity = %d, want 20", stats.QueueCapacity)
+	}
+
+	// Submit some tasks
+	for i := 0; i < 5; i++ {
+		pool.Submit(NewNamedTask("test", func(ctx context.Context) error {
+			return nil
+		}))
+	}
+
+	time.Sleep(100 * time.Millisecond)
+
+	stats = pool.Stats()
+	if stats.CompletedTasks < 5 {
+		t.Errorf("Expected at least 5 completed tasks, got %d", stats.CompletedTasks)
+	}
+}
+
+func TestWorkerPool_SubmitBatch(t *testing.T) {
+	ctx := context.Background()
+	config := WorkerPoolConfig{
+		Workers:   2,
+		QueueSize: 100,
+	}
+
+	pool := NewWorkerPool(ctx, config)
+	pool.Start()
+	defer pool.Stop(context.Background())
+
+	// Create batch of tasks
+	tasks := make([]Task, 10)
+	for i := 0; i < 10; i++ {
+		tasks[i] = NewNamedTask("batch-task", func(ctx context.Context) error {
+			return nil
+		})
+	}
+
+	// Submit batch
+	err := pool.SubmitBatch(tasks)
+	if err != nil {
+		t.Errorf("SubmitBatch() error = %v", err)
+	}
+
+	// Wait for tasks to complete
+	time.Sleep(200 * time.Millisecond)
+
+	stats := pool.Stats()
+	if stats.CompletedTasks < 10 {
+		t.Errorf("Expected at least 10 completed tasks, got %d", stats.CompletedTasks)
+	}
+}

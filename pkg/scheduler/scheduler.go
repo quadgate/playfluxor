@@ -1,4 +1,4 @@
-package schedule
+package scheduler
 
 import (
 	"context"
@@ -37,7 +37,7 @@ type scheduledTaskEntry struct {
 // Example:
 //
 //	ctx := context.Background()
-//	scheduler := schedule.NewScheduler(ctx)
+//	scheduler := scheduler.NewScheduler(ctx)
 func NewScheduler(ctx context.Context) Scheduler {
 	if ctx == nil {
 		panic(fmt.Errorf("fail-fast: context cannot be nil"))

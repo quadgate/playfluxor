@@ -1,21 +1,21 @@
-# Schedule Package
+# Scheduler Package
 # Build
-go build ./pkg/schedule
+go build ./pkg/scheduler
 
 # Test
-go test ./pkg/schedule
+go test ./pkg/scheduler
 
 # Test với coverage
-go test -cover ./pkg/schedule
+go test -cover ./pkg/scheduler
 
 # Install (copy binary to $GOPATH/bin)
-go install ./pkg/schedule
+go install ./pkg/scheduler
 
 # Check dependencies
 go mod verify
 
 # Format code
-go fmt ./pkg/schedule
+go fmt ./pkg/scheduler
 A generic, high-performance task scheduling package for the Fluxor framework with support for cron-style scheduling, periodic execution, and delay-based scheduling.
 
 ## Features
@@ -36,13 +36,13 @@ A generic, high-performance task scheduling package for the Fluxor framework wit
 import (
     "context"
     "time"
-    "github.com/fluxorio/fluxor/pkg/schedule"
+    schedpkg "github.com/fluxorio/fluxor/pkg/scheduler"
     "github.com/fluxorio/fluxor/pkg/core/concurrency"
 )
 
 // Create a scheduler
 ctx := context.Background()
-scheduler := schedule.NewScheduler(ctx)
+scheduler := schedpkg.NewScheduler(ctx)
 
 // Define a task
 task := concurrency.NewNamedTask("my-task", func(ctx context.Context) error {
@@ -51,7 +51,7 @@ task := concurrency.NewNamedTask("my-task", func(ctx context.Context) error {
 })
 
 // Schedule with cron expression (daily at midnight)
-id, err := scheduler.Schedule(task, schedule.Cron("0 0 * * *"))
+id, err := scheduler.Schedule(task, schedpkg.Cron("0 0 * * *"))
 if err != nil {
     log.Fatal(err)
 }
@@ -72,31 +72,31 @@ Cron expressions use the standard 5-field format: `minute hour day month weekday
 
 ```go
 // Every minute
-schedule.Cron("* * * * *")
+scheduler.Cron("* * * * *")
 
 // Daily at midnight
-schedule.Cron("0 0 * * *")
+scheduler.Cron("0 0 * * *")
 
 // Every 5 minutes
-schedule.Cron("*/5 * * * *")
+scheduler.Cron("*/5 * * * *")
 
 // Every hour at minute 30
-schedule.Cron("30 * * * *")
+scheduler.Cron("30 * * * *")
 
 // Every day at 9 AM
-schedule.Cron("0 9 * * *")
+scheduler.Cron("0 9 * * *")
 
 // Every Monday at 9 AM
-schedule.Cron("0 9 * * 1")
+scheduler.Cron("0 9 * * 1")
 
 // Range: Every hour from 9 AM to 5 PM
-schedule.Cron("0 9-17 * * *")
+scheduler.Cron("0 9-17 * * *")
 
 // List: At 9 AM and 5 PM
-schedule.Cron("0 9,17 * * *")
+scheduler.Cron("0 9,17 * * *")
 
 // Step: Every 10 minutes
-schedule.Cron("*/10 * * * *")
+scheduler.Cron("*/10 * * * *")
 ```
 
 **Field Ranges:**
@@ -118,13 +118,13 @@ Execute tasks at fixed intervals:
 
 ```go
 // Every 5 minutes
-spec := schedule.Interval(5 * time.Minute)
+spec := scheduler.Interval(5 * time.Minute)
 
 // Every hour
-spec := schedule.Interval(1 * time.Hour)
+spec := scheduler.Interval(1 * time.Hour)
 
 // Every 30 seconds
-spec := schedule.Interval(30 * time.Second)
+spec := scheduler.Interval(30 * time.Second)
 
 id, err := scheduler.Schedule(task, spec)
 ```
@@ -135,10 +135,10 @@ Execute a task once after a delay:
 
 ```go
 // Execute after 1 hour
-spec := schedule.Delay(1 * time.Hour)
+spec := scheduler.Delay(1 * time.Hour)
 
 // Execute after 30 minutes
-spec := schedule.Delay(30 * time.Minute)
+spec := scheduler.Delay(30 * time.Minute)
 
 id, err := scheduler.Schedule(task, spec)
 ```
@@ -230,10 +230,13 @@ All operations follow fail-fast principles:
 Example:
 
 ```go
+import schedpkg "github.com/fluxorio/fluxor/pkg/scheduler"
+
 // This will panic with a clear error
-spec := schedule.Cron("")  // Error: "fail-fast: cron expression cannot be empty"
+spec := schedpkg.Cron("")  // Error: "fail-fast: cron expression cannot be empty"
 
 // This will return an error
+scheduler := schedpkg.NewScheduler(ctx)
 _, err := scheduler.Schedule(nil, spec)  // Error: "task cannot be nil"
 ```
 
@@ -242,10 +245,12 @@ _, err := scheduler.Schedule(nil, spec)  // Error: "task cannot be nil"
 ### 1. Use Context for Cancellation
 
 ```go
+import schedpkg "github.com/fluxorio/fluxor/pkg/scheduler"
+
 ctx, cancel := context.WithCancel(context.Background())
 defer cancel()
 
-scheduler := schedule.NewScheduler(ctx)
+scheduler := schedpkg.NewScheduler(ctx)
 // ... schedule tasks ...
 
 // Graceful shutdown
@@ -300,7 +305,7 @@ All scheduler operations are thread-safe and can be used concurrently from multi
 
 ## Integration with Fluxor
 
-The schedule package integrates seamlessly with Fluxor's core components:
+The scheduler package integrates seamlessly with Fluxor's core components:
 
 - Uses `pkg/core/concurrency.Task` interface (no circular dependencies)
 - Can be used by `pkg/workflow` for schedule node execution
@@ -312,8 +317,10 @@ The schedule package integrates seamlessly with Fluxor's core components:
 ### Scheduled Cleanup Task
 
 ```go
+import schedpkg "github.com/fluxorio/fluxor/pkg/scheduler"
+
 ctx := context.Background()
-scheduler := schedule.NewScheduler(ctx)
+scheduler := schedpkg.NewScheduler(ctx)
 
 cleanupTask := concurrency.NewNamedTask("cleanup", func(ctx context.Context) error {
     // Perform cleanup operations
@@ -321,7 +328,7 @@ cleanupTask := concurrency.NewNamedTask("cleanup", func(ctx context.Context) err
 })
 
 // Run daily at 2 AM
-id, err := scheduler.Schedule(cleanupTask, schedule.Cron("0 2 * * *"))
+id, err := scheduler.Schedule(cleanupTask, schedpkg.Cron("0 2 * * *"))
 if err != nil {
     log.Fatal(err)
 }
@@ -339,7 +346,7 @@ healthCheckTask := concurrency.NewNamedTask("health-check", func(ctx context.Con
 })
 
 // Check every 30 seconds
-id, err := scheduler.Schedule(healthCheckTask, schedule.Interval(30 * time.Second))
+id, err := scheduler.Schedule(healthCheckTask, schedpkg.Interval(30 * time.Second))
 ```
 
 ### Deferred Task Execution
@@ -351,7 +358,7 @@ deferredTask := concurrency.NewNamedTask("deferred", func(ctx context.Context) e
 })
 
 // Execute after 1 hour
-id, err := scheduler.Schedule(deferredTask, schedule.Delay(1 * time.Hour))
+id, err := scheduler.Schedule(deferredTask, schedpkg.Delay(1 * time.Hour))
 ```
 
 ## Testing
@@ -359,7 +366,7 @@ id, err := scheduler.Schedule(deferredTask, schedule.Delay(1 * time.Hour))
 The package includes comprehensive unit tests:
 
 ```bash
-go test ./pkg/schedule/...
+go test ./pkg/scheduler/...
 ```
 
 Test coverage includes:

@@ -26,6 +26,11 @@ type Executor interface {
 	// Returns error if task cannot be queued within timeout
 	SubmitWithTimeout(task Task, timeout time.Duration) error
 
+	// SubmitBatch queues multiple tasks for execution
+	// Returns error if any task cannot be queued (partial submission may occur)
+	// More efficient than multiple Submit() calls for high-throughput scenarios
+	SubmitBatch(tasks []Task) error
+
 	// Shutdown gracefully shuts down the executor
 	// Waits for queued tasks to complete (up to ctx timeout)
 	// Returns error if shutdown times out

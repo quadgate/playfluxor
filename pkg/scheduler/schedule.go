@@ -1,13 +1,13 @@
-// Package schedule provides task scheduling capabilities for the Fluxor framework.
+// Package scheduler provides task scheduling capabilities for the Fluxor framework.
 // It supports cron-style scheduling, periodic execution, and delay-based scheduling.
 //
 // Example:
 //
-//	scheduler := schedule.NewScheduler(ctx)
+//	scheduler := scheduler.NewScheduler(ctx)
 //	task := &MyTask{name: "daily-cleanup"}
-//	id, err := scheduler.Schedule(task, schedule.Cron("0 0 * * *"))
+//	id, err := scheduler.Schedule(task, scheduler.Cron("0 0 * * *"))
 //	err = scheduler.Start(ctx)
-package schedule
+package scheduler
 
 import (
 	"context"
@@ -26,7 +26,7 @@ type Scheduler interface {
 	// Returns a unique ID for the scheduled task that can be used to unschedule it.
 	//
 	// Example:
-	//   id, err := scheduler.Schedule(task, schedule.Cron("0 0 * * *"))
+	//   id, err := scheduler.Schedule(task, scheduler.Cron("0 0 * * *"))
 	Schedule(task concurrency.Task, spec ScheduleSpec) (string, error)
 
 	// Unschedule removes a scheduled task by its ID.
@@ -96,8 +96,8 @@ type CronSpec struct {
 //
 // Example:
 //
-//	spec := schedule.Cron("0 0 * * *")  // Daily at midnight
-//	spec := schedule.Cron("*/5 * * * *") // Every 5 minutes
+//	spec := scheduler.Cron("0 0 * * *")  // Daily at midnight
+//	spec := scheduler.Cron("*/5 * * * *") // Every 5 minutes
 func Cron(expression string) ScheduleSpec {
 	// Fail-fast: expression cannot be empty
 	if expression == "" {
@@ -144,8 +144,8 @@ type IntervalSpec struct {
 //
 // Example:
 //
-//	spec := schedule.Interval(5 * time.Minute)  // Every 5 minutes
-//	spec := schedule.Interval(1 * time.Hour)     // Every hour
+//	spec := scheduler.Interval(5 * time.Minute)  // Every 5 minutes
+//	spec := scheduler.Interval(1 * time.Hour)     // Every hour
 func Interval(interval time.Duration) ScheduleSpec {
 	// Fail-fast: interval must be positive
 	if interval <= 0 {
@@ -185,8 +185,8 @@ type DelaySpec struct {
 //
 // Example:
 //
-//	spec := schedule.Delay(1 * time.Hour)  // Execute after 1 hour
-//	spec := schedule.Delay(30 * time.Minute) // Execute after 30 minutes
+//	spec := scheduler.Delay(1 * time.Hour)  // Execute after 1 hour
+//	spec := scheduler.Delay(30 * time.Minute) // Execute after 30 minutes
 func Delay(delay time.Duration) ScheduleSpec {
 	// Fail-fast: delay must be positive
 	if delay <= 0 {

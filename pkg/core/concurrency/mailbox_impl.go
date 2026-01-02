@@ -11,6 +11,7 @@ type boundedMailbox struct {
 	ch       chan interface{} // Hidden: internal channel
 	closed   int32            // Atomic flag for thread-safe close check
 	capacity int
+	size     int64 // Atomic counter for accurate size tracking
 }
 
 // NewBoundedMailbox creates a new bounded mailbox
@@ -37,6 +38,7 @@ func (mb *boundedMailbox) Send(msg interface{}) error {
 	// Try to send (non-blocking for backpressure)
 	select {
 	case mb.ch <- msg: // Hidden: channel send
+		atomic.AddInt64(&mb.size, 1)
 		return nil
 	default:
 		// Mailbox full - backpressure
@@ -61,6 +63,7 @@ func (mb *boundedMailbox) Receive(ctx context.Context) (interface{}, error) {
 		if !ok {
 			return nil, ErrMailboxClosed
 		}
+		atomic.AddInt64(&mb.size, -1)
 		return msg, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -80,6 +83,7 @@ func (mb *boundedMailbox) TryReceive() (interface{}, bool, error) {
 		if !ok {
 			return nil, false, ErrMailboxClosed
 		}
+		atomic.AddInt64(&mb.size, -1)
 		return msg, true, nil
 	default:
 		// Mailbox empty
@@ -101,8 +105,9 @@ func (mb *boundedMailbox) Capacity() int {
 }
 
 // Size implements Mailbox interface
+// Optimized: Uses atomic counter for accurate size tracking under concurrency
 func (mb *boundedMailbox) Size() int {
-	return len(mb.ch) // Hidden: channel length
+	return int(atomic.LoadInt64(&mb.size))
 }
 
 // IsClosed implements Mailbox interface

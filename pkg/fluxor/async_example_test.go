@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/entrypoint"
+	fluxor "github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 // ExampleFutureT_Await demonstrates async/await-style syntax

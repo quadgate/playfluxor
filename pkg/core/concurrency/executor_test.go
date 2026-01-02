@@ -114,3 +114,60 @@ func TestExecutor_Stats(t *testing.T) {
 		t.Errorf("Stats().QueueCapacity = %d, want 10", stats.QueueCapacity)
 	}
 }
+
+func TestExecutor_SubmitBatch(t *testing.T) {
+	ctx := context.Background()
+	config := ExecutorConfig{
+		Workers:   2,
+		QueueSize: 100,
+	}
+
+	executor := NewExecutor(ctx, config)
+	defer executor.Shutdown(context.Background())
+
+	// Create batch of tasks
+	tasks := make([]Task, 10)
+	for i := 0; i < 10; i++ {
+		tasks[i] = NewNamedTask("batch-task", func(ctx context.Context) error {
+			return nil
+		})
+	}
+
+	// Submit batch
+	err := executor.SubmitBatch(tasks)
+	if err != nil {
+		t.Errorf("SubmitBatch() error = %v", err)
+	}
+
+	// Wait for tasks to complete
+	time.Sleep(200 * time.Millisecond)
+
+	stats := executor.Stats()
+	if stats.CompletedTasks < 10 {
+		t.Errorf("Expected at least 10 completed tasks, got %d", stats.CompletedTasks)
+	}
+}
+
+func TestExecutor_SubmitBatchWithNil(t *testing.T) {
+	ctx := context.Background()
+	config := ExecutorConfig{
+		Workers:   2,
+		QueueSize: 100,
+	}
+
+	executor := NewExecutor(ctx, config)
+	defer executor.Shutdown(context.Background())
+
+	// Create batch with nil tasks
+	tasks := []Task{
+		NewNamedTask("task1", func(ctx context.Context) error { return nil }),
+		nil,
+		NewNamedTask("task2", func(ctx context.Context) error { return nil }),
+	}
+
+	// Submit batch - should skip nil tasks
+	err := executor.SubmitBatch(tasks)
+	if err != nil {
+		t.Errorf("SubmitBatch() with nil tasks should skip them, got error = %v", err)
+	}
+}

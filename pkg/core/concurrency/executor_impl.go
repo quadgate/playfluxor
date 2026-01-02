@@ -18,12 +18,11 @@ type defaultExecutor struct {
 	wg        sync.WaitGroup
 	ctx       context.Context
 	cancel    context.CancelFunc
-	mu        sync.RWMutex
-	closed    bool
+	closed    int32        // Atomic flag for lock-free closed check
 	logger    simpleLogger // Logger for error messages
 
 	// Metrics (atomic for thread-safety)
-	queuedTasks    int64
+	queuedTasks    int64 // Actual queue length (incremented on submit, decremented on receive)
 	completedTasks int64
 	rejectedTasks  int64
 }
@@ -91,17 +90,18 @@ func (e *defaultExecutor) startWorkers() {
 // - Tasks execute one at a time in the same goroutine (no concurrent access)
 //
 // Equivalent to explicit pattern:
-//     func (v *BaseVerticle) eventLoop() {
-//         for {
-//             select {
-//             case msg := <-v.inbox:           // Message từ EventBus
-//                 v.handleMessage(msg)         // Xử lý tuần tự – KHÔNG concurrent
-//             case <-v.ctx.Done():             // Stop signal
-//                 v.cleanup()
-//                 return
-//             }
-//         }
-//     }
+//
+//	func (v *BaseVerticle) eventLoop() {
+//	    for {
+//	        select {
+//	        case msg := <-v.inbox:           // Message từ EventBus
+//	            v.handleMessage(msg)         // Xử lý tuần tự – KHÔNG concurrent
+//	        case <-v.ctx.Done():             // Stop signal
+//	            v.cleanup()
+//	            return
+//	        }
+//	    }
+//	}
 func (e *defaultExecutor) worker(id int) {
 	defer e.wg.Done()
 
@@ -111,9 +111,11 @@ func (e *defaultExecutor) worker(id int) {
 			if !ok {
 				return // Channel closed
 			}
+			// Decrement queued tasks counter when task is received
 			atomic.AddInt64(&e.queuedTasks, -1)
 
 			// Execute task sequentially (race-free: only one worker processes tasks when Workers=1)
+			startTime := time.Now()
 			if err := task.Execute(e.ctx); err != nil {
 				// Don't log context.Canceled or ErrMailboxClosed - they're expected during shutdown
 				if !errors.Is(err, context.Canceled) && !errors.Is(err, ErrMailboxClosed) {
@@ -121,6 +123,7 @@ func (e *defaultExecutor) worker(id int) {
 				}
 			}
 			atomic.AddInt64(&e.completedTasks, 1)
+			_ = startTime // Reserved for future execution time tracking
 
 		case <-e.ctx.Done():
 			return // Context cancelled - graceful shutdown
@@ -130,17 +133,15 @@ func (e *defaultExecutor) worker(id int) {
 
 // Submit implements Executor interface
 // Hides channel send operations and select statements
+// Optimized: Uses atomic for closed check (lock-free hot path)
 func (e *defaultExecutor) Submit(task Task) error {
 	// Fail-fast: task cannot be nil
 	if task == nil {
 		return fmt.Errorf("task cannot be nil")
 	}
 
-	e.mu.RLock()
-	closed := e.closed
-	e.mu.RUnlock()
-
-	if closed {
+	// Lock-free closed check using atomic
+	if atomic.LoadInt32(&e.closed) == 1 {
 		return fmt.Errorf("executor is closed")
 	}
 
@@ -159,6 +160,7 @@ func (e *defaultExecutor) Submit(task Task) error {
 }
 
 // SubmitWithTimeout implements Executor interface
+// Optimized: Uses atomic for closed check (lock-free hot path)
 func (e *defaultExecutor) SubmitWithTimeout(task Task, timeout time.Duration) error {
 	// Fail-fast: task cannot be nil
 	if task == nil {
@@ -169,11 +171,8 @@ func (e *defaultExecutor) SubmitWithTimeout(task Task, timeout time.Duration) er
 		return fmt.Errorf("timeout must be positive")
 	}
 
-	e.mu.RLock()
-	closed := e.closed
-	e.mu.RUnlock()
-
-	if closed {
+	// Lock-free closed check using atomic
+	if atomic.LoadInt32(&e.closed) == 1 {
 		return fmt.Errorf("executor is closed")
 	}
 
@@ -191,18 +190,17 @@ func (e *defaultExecutor) SubmitWithTimeout(task Task, timeout time.Duration) er
 }
 
 // Shutdown implements Executor interface
+// Optimized: Uses atomic CompareAndSwap for lock-free shutdown check
 func (e *defaultExecutor) Shutdown(ctx context.Context) error {
 	// Fail-fast: context cannot be nil
 	if ctx == nil {
 		failFastIf(true, "context cannot be nil")
 	}
-	e.mu.Lock()
-	if e.closed {
-		e.mu.Unlock()
-		return nil
+
+	// Lock-free shutdown check using atomic CompareAndSwap
+	if !atomic.CompareAndSwapInt32(&e.closed, 0, 1) {
+		return nil // Already closed
 	}
-	e.closed = true
-	e.mu.Unlock()
 
 	// Cancel context to stop workers
 	e.cancel()
@@ -223,6 +221,43 @@ func (e *defaultExecutor) Shutdown(ctx context.Context) error {
 	case <-ctx.Done():
 		return fmt.Errorf("shutdown timeout: %w", ctx.Err())
 	}
+}
+
+// SubmitBatch implements Executor interface
+// Optimized batch submission for high-throughput scenarios
+func (e *defaultExecutor) SubmitBatch(tasks []Task) error {
+	if len(tasks) == 0 {
+		return nil
+	}
+
+	// Lock-free closed check using atomic
+	if atomic.LoadInt32(&e.closed) == 1 {
+		return fmt.Errorf("executor is closed")
+	}
+
+	// Submit tasks in batch - more efficient than individual submits
+	submitted := 0
+	for _, task := range tasks {
+		if task == nil {
+			continue // Skip nil tasks
+		}
+
+		select {
+		case e.taskChan <- task:
+			atomic.AddInt64(&e.queuedTasks, 1)
+			submitted++
+		case <-e.ctx.Done():
+			// If context is done, reject remaining tasks
+			atomic.AddInt64(&e.rejectedTasks, int64(len(tasks)-submitted))
+			return e.ctx.Err()
+		default:
+			// Queue full - reject remaining tasks
+			atomic.AddInt64(&e.rejectedTasks, int64(len(tasks)-submitted))
+			return ErrMailboxFull
+		}
+	}
+
+	return nil
 }
 
 // Stats implements Executor interface
