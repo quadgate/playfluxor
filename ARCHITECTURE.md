@@ -374,7 +374,7 @@ type FluxorContext interface {
 
 ---
 
-### 5. Runtime (`pkg/fluxor/runtime.go`)
+### 5. Runtime (`pkg/entrypoint/runtime.go`)
 
 **Purpose**: Runtime abstraction over gostacks
 

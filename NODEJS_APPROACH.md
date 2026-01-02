@@ -276,7 +276,7 @@ console.log(user);
 **Fluxor:**
 ```go
 // Create a future (like Promise)
-future := fluxor.NewFuture()
+future := entrypoint.NewFuture()
 
 // Complete it asynchronously (like resolve)
 go func() {

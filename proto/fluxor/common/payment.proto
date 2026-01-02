@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package fluxor.common;
+
+option go_package = "github.com/fluxorio/fluxor/proto/fluxor/common";
+
+// PaymentRequest represents a payment authorization request
+message PaymentRequest {
+  string payment_id = 1;
+  string user_id = 2;
+  int64 amount = 3;
+  string currency = 4;
+  string description = 5;
+}
+
+// PaymentResponse represents a payment authorization response
+message PaymentResponse {
+  bool ok = 1;
+  string auth_id = 2;
+  string error = 3;
+  int64 timestamp = 4;
+}
+

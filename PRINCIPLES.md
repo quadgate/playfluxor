@@ -38,7 +38,7 @@ This document defines the core principles, design philosophy, and guidelines tha
 **Example:**
 ```go
 // You build your application using Fluxor's components
-app := fluxor.NewMainVerticle("config.json")
+app := entrypoint.NewMainVerticle("config.json")
 app.DeployVerticle(NewApiVerticle())  // Your component
 app.DeployVerticle(NewWorkerVerticle()) // Your component
 app.Start() // Your application lifecycle
@@ -176,7 +176,7 @@ eventBus.Publish("address", map[string]interface{}{"key": "value"}) // ❌ No ty
 **Example:**
 ```go
 // Standalone: Runs without external dependencies
-app := fluxor.NewMainVerticle("config.json")
+app := entrypoint.NewMainVerticle("config.json")
 app.Start() // No external services needed
 ```
 

@@ -190,13 +190,13 @@ import (
 	"log"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 	"github.com/fluxorio/fluxor/pkg/web"
 )
 
 func main() {
 	// Create MainVerticle with config
-	app, err := fluxor.NewMainVerticle("config.json")
+	app, err := entrypoint.NewMainVerticle("config.json")
 	if err != nil {
 		log.Fatalf("Failed to create app: %v", err)
 	}

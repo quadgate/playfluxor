@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -58,6 +60,12 @@ type defaultLogger struct {
 	mu          sync.RWMutex           // Protects appendLogStore access
 }
 
+// fileLogger wraps a Logger to include file name in log messages
+type fileLogger struct {
+	Logger
+	fileName string
+}
+
 // NewDefaultLogger creates a new default logger implementation
 func NewDefaultLogger() Logger {
 	return NewLogger(LoggerConfig{
@@ -92,6 +100,51 @@ func NewJSONLogger() Logger {
 		Level:            "DEBUG",
 		AppendLogEnabled: false,
 	})
+}
+
+// NewLoggerWithFileName creates a logger that includes the file name in log messages
+// The file name is automatically detected from the caller's location using runtime.Caller
+func NewLoggerWithFileName() Logger {
+	_, file, _, ok := runtime.Caller(1)
+	if !ok {
+		file = "unknown"
+	}
+	fileName := filepath.Base(file)
+	return &fileLogger{
+		Logger:   NewDefaultLogger(),
+		fileName: fileName,
+	}
+}
+
+// Error logs an error message with file name prefix
+func (fl *fileLogger) Error(args ...interface{}) {
+	fl.Logger.Error(fmt.Sprintf("[%s] %s", fl.fileName, fmt.Sprint(args...)))
+}
+
+// Info logs an informational message with file name prefix
+func (fl *fileLogger) Info(args ...interface{}) {
+	fl.Logger.Info(fmt.Sprintf("[%s] %s", fl.fileName, fmt.Sprint(args...)))
+}
+
+// Debug logs a debug message with file name prefix
+func (fl *fileLogger) Debug(args ...interface{}) {
+	fl.Logger.Debug(fmt.Sprintf("[%s] %s", fl.fileName, fmt.Sprint(args...)))
+}
+
+// WithFields returns a new logger with structured fields and preserves file name
+func (fl *fileLogger) WithFields(fields map[string]interface{}) Logger {
+	return &fileLogger{
+		Logger:   fl.Logger.WithFields(fields),
+		fileName: fl.fileName,
+	}
+}
+
+// WithContext returns a new logger with context values and preserves file name
+func (fl *fileLogger) WithContext(ctx context.Context) Logger {
+	return &fileLogger{
+		Logger:   fl.Logger.WithContext(ctx),
+		fileName: fl.fileName,
+	}
 }
 
 // logEntry represents a structured log entry

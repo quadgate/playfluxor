@@ -12,12 +12,12 @@ import (
     "log"
 
     "github.com/fluxorio/fluxor/pkg/core"
-    "github.com/fluxorio/fluxor/pkg/fluxor"
+    "github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 func main() {
     // 1. Create app with config
-    app, err := fluxor.NewMainVerticle("config.json")
+    app, err := entrypoint.NewMainVerticle("config.json")
     if err != nil {
         log.Fatal(err)
     }
@@ -54,15 +54,15 @@ import (
     "log"
 
     "github.com/fluxorio/fluxor/pkg/core"
-    "github.com/fluxorio/fluxor/pkg/fluxor"
+    "github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 func main() {
     // Option A: Simple (in-memory EventBus)
-    app, err := fluxor.NewMainVerticle("config.json")
+    app, err := entrypoint.NewMainVerticle("config.json")
     
     // Option B: Clustered (NATS JetStream EventBus)
-    app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
+    app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
         EventBusFactory: func(ctx context.Context, vertx core.Vertx, cfg map[string]any) (core.EventBus, error) {
             return core.NewClusterEventBusJetStream(ctx, vertx, core.ClusterJetStreamConfig{
                 URL:     cfg["nats_url"].(string),
@@ -204,7 +204,7 @@ func (v *PaymentVerticle) Stop(ctx core.FluxorContext) error {
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  fluxor.NewMainVerticle("config.json")                      │
+│  entrypoint.NewMainVerticle("config.json")                      │
 │  ├── Vertx (runtime)                                        │
 │  ├── EventBus (messaging)                                   │
 │  └── Config (injected to all verticles)                     │
@@ -231,7 +231,7 @@ See:
 
 ```go
 // In main.go
-app, _ := fluxor.NewMainVerticle("config.json")
+app, _ := entrypoint.NewMainVerticle("config.json")
 
 // In any verticle
 func (v *MyVerticle) Start(ctx core.FluxorContext) error {
@@ -291,7 +291,7 @@ func main() {
 ```go
 // DO this
 func main() {
-    app, _ := fluxor.NewMainVerticle("config.json")
+    app, _ := entrypoint.NewMainVerticle("config.json")
     app.DeployVerticle(NewMyVerticle())
     app.Start()  // Everything handled
 }
@@ -315,7 +315,7 @@ func main() {
 ```go
 // DO this
 func main() {
-    app, _ := fluxor.NewMainVerticle("config.json")
+    app, _ := entrypoint.NewMainVerticle("config.json")
     
     // Dependencies first
     app.DeployVerticle(NewDatabaseVerticle())
@@ -352,7 +352,7 @@ myapp/
 
 1. **Create main.go**:
    ```go
-   app, _ := fluxor.NewMainVerticle("config.json")
+   app, _ := entrypoint.NewMainVerticle("config.json")
    app.DeployVerticle(NewApiVerticle())
    app.Start()
    ```

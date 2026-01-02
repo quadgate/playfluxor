@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-    app, _ := fluxor.NewMainVerticle("config.json")
+    app, _ := entrypoint.NewMainVerticle("config.json")
     
     // Create and deploy AI component
     aiConfig := ai.Config{

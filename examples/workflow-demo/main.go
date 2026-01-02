@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 	"github.com/fluxorio/fluxor/pkg/web"
 	"github.com/fluxorio/fluxor/pkg/workflow"
 )
 
 func main() {
-	app, err := fluxor.NewMainVerticle("")
+	app, err := entrypoint.NewMainVerticle("")
 	if err != nil {
 		log.Fatal(err)
 	}

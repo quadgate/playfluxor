@@ -16,7 +16,7 @@ This document provides a comprehensive guide to the different Runtime implementa
 
 Fluxor provides three main Runtime implementations, each designed for different use cases and complexity levels.
 
-### 1. Runtime (pkg/fluxor/runtime.go)
+### 1. Runtime (pkg/entrypoint/runtime.go)
 
 **Purpose**: Full-featured reactive runtime abstraction with task/workflow execution capabilities.
 
@@ -41,17 +41,17 @@ type Runtime interface {
 **Creation**:
 ```go
 // With custom context
-rt := fluxor.NewRuntime(ctx)
+rt := entrypoint.NewRuntime(ctx)
 
 // Convenience function with background context
-rt := fluxor.NewVerticleRuntime()
+rt := entrypoint.NewVerticleRuntime()
 ```
 
 **Use Case**: Full-featured runtime for verticle-based applications that need workflow execution, task management, and comprehensive lifecycle control.
 
 ---
 
-### 2. ReactorRuntime (pkg/fluxor/fluxor.go)
+### 2. ReactorRuntime (pkg/entrypoint/fluxor.go)
 
 **Purpose**: Experimental reactor-based runtime as an alternative to Verticle-based deployment.
 
@@ -76,7 +76,7 @@ type Reactor interface {
 
 **Creation**:
 ```go
-rt := fluxor.New()
+rt := entrypoint.New()
 ```
 
 **Use Case**: Simpler, more lightweight alternative for reactor-style components. Good for applications that don't need the full verticle lifecycle management or workflow execution.
@@ -121,7 +121,7 @@ app := fluxor.New() // from pkg/lite/fluxor
 
 | Feature | Runtime | ReactorRuntime | Lite App |
 |---------|---------|----------------|----------|
-| **Package** | `pkg/fluxor` | `pkg/fluxor` | `pkg/lite/fluxor` |
+| **Package** | `pkg/entrypoint` | `pkg/entrypoint` | `pkg/lite/fluxor` |
 | **Core Package** | `pkg/core` | `pkg/core` | `pkg/lite/core` |
 | **Deployment Type** | Verticle | Reactor | Component |
 | **State Machine** | Yes | No | No |
@@ -288,8 +288,8 @@ flowchart TD
     end
     
     subgraph RuntimeTypes[Runtime Types]
-        RT[Runtime<br/>pkg/fluxor/runtime.go]
-        RR[ReactorRuntime<br/>pkg/fluxor/fluxor.go]
+        RT[Runtime<br/>pkg/entrypoint/runtime.go]
+        RR[ReactorRuntime<br/>pkg/entrypoint/fluxor.go]
         LA[Lite App<br/>pkg/lite/fluxor/runtime.go]
     end
     
@@ -307,7 +307,7 @@ flowchart TD
     end
     
     M1 -->|NewVerticleRuntime| RT
-    M1 -->|fluxor.New| RR
+    M1 -->|entrypoint.New| RR
     M1 -->|fluxor.New lite| LA
     
     RT -->|Deploy| V
@@ -442,7 +442,7 @@ func (v *HelloVerticle) Stop(ctx core.FluxorContext) error {
 }
 
 func main() {
-    rt := fluxor.NewVerticleRuntime()
+    rt := entrypoint.NewVerticleRuntime()
 
     // Deploy HelloVerticle
     verticle := &HelloVerticle{
@@ -552,7 +552,7 @@ func main() {
 ```
 
 **Key Points**:
-- Uses `fluxor.New()` for ReactorRuntime
+- Uses `entrypoint.New()` for ReactorRuntime
 - Simpler API: `OnStart(ctx)` and `OnStop()` (no context in Stop)
 - Direct deployment with config map
 - No state machine overhead
@@ -626,7 +626,7 @@ import (
 )
 
 func main() {
-    rt := fluxor.NewVerticleRuntime()
+    rt := entrypoint.NewVerticleRuntime()
 
     // Create FastHTTP server verticle
     config := web.DefaultFastHTTPServerConfig(":8080")
@@ -705,7 +705,7 @@ func (v *SimpleVerticle) Stop(ctx core.FluxorContext) error {
 - Need state machine-based deployment
 - Building complex, multi-verticle applications
 
-**Use ReactorRuntime (fluxor.New)** when:
+**Use ReactorRuntime (entrypoint.New)** when:
 - Building simpler applications
 - Don't need workflow execution
 - Prefer simpler API

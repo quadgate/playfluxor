@@ -2,12 +2,12 @@ package main
 
 import (
 	"github.com/fluxorio/fluxor/examples/load-balancing/verticles"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 func main() {
 	// Create MainVerticle
-	app, err := fluxor.NewMainVerticle("examples/load-balancing/config.json")
+	app, err := entrypoint.NewMainVerticle("examples/load-balancing/config.json")
 	if err != nil {
 		panic(err)
 	}

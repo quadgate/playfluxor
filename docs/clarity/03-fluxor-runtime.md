@@ -1,6 +1,6 @@
 # Fluxor Runtime Deep Dive: MainVerticle, Future/Promise, Async Patterns
 
-This document provides a detailed analysis of `pkg/fluxor/` focusing on:
+This document provides a detailed analysis of `pkg/entrypoint/` focusing on:
 1. MainVerticle bootstrap pattern
 2. Future/Promise and FutureT/PromiseT (typed) patterns
 3. Async combinators (All, Race, Then, Catch)
@@ -98,7 +98,7 @@ DeployVerticle(v)
 
 ```go
 // Pattern 1: Untyped Future/Promise (Vert.x style)
-promise := fluxor.NewPromise()
+promise := entrypoint.NewPromise()
 go func() {
     result, err := doWork()
     if err != nil {
@@ -110,18 +110,18 @@ go func() {
 result, err := promise.Await(ctx)
 
 // Pattern 2: Typed FutureT/PromiseT (Go generics style)
-promise := fluxor.NewPromiseT[User]()
+promise := entrypoint.NewPromiseT[User]()
 promise.Complete(User{Name: "John"})
 user, err := promise.Await(ctx) // user is User, not interface{}
 
 // Pattern 3: Async EventBus request
-future := fluxor.RequestAsync[UserResponse](eb, ctx, "user.get", req, 5*time.Second)
+future := entrypoint.RequestAsync[UserResponse](eb, ctx, "user.get", req, 5*time.Second)
 response, err := future.Await(ctx)
 
 // Pattern 4: Combinators
-f1 := fluxor.RequestAsync[int](eb, ctx, "calc.add", req1, timeout)
-f2 := fluxor.RequestAsync[int](eb, ctx, "calc.mul", req2, timeout)
-results := fluxor.All[int](ctx, f1, f2) // Wait for both
+f1 := entrypoint.RequestAsync[int](eb, ctx, "calc.add", req1, timeout)
+f2 := entrypoint.RequestAsync[int](eb, ctx, "calc.mul", req2, timeout)
+results := entrypoint.All[int](ctx, f1, f2) // Wait for both
 first := fluxor.Race[int](ctx, f1, f2)  // First to complete
 ```
 

@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"log"
 
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 	"github.com/fluxorio/fluxor/pkg/workflow"
 )
 
 func main() {
 	// Create main verticle
-	app, err := fluxor.NewMainVerticle("config.json")
+	app, err := entrypoint.NewMainVerticle("config.json")
 	if err != nil {
 		log.Fatal(err)
 	}

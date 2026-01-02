@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 
 	"github.com/quadgatefoundation/fluxor/examples/fluxor-project/common/contracts"
 )
@@ -29,7 +29,7 @@ func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
 		return err
 	}
 
-	logger := core.NewDefaultLogger()
+	logger := core.NewLoggerWithFileName().WithContext(ctx.Context())
 	logger.Info("FlowListenerVerticle Started")
 
 	v.bus = ctx.EventBus()
@@ -84,17 +84,17 @@ func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
 }
 
 func (v *FlowListenerVerticle) Stop(ctx core.FluxorContext) error {
-	logger := core.NewDefaultLogger()
+	logger := core.NewLoggerWithFileName().WithContext(ctx.Context())
 	logger.Info("FlowListenerVerticle Stopped")
 	return v.BaseVerticle.Stop(ctx)
 }
 
 func main() {
-	logger := core.NewDefaultLogger()
+	logger := core.NewLoggerWithFileName()
 	logger.Info("Starting fluxor runtime...")
 
 	// Create runtime with NATS EventBus (same as all-in-one)
-	app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
+	app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
 		EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
 			natsCfg, _ := cfg["nats"].(map[string]any)
 			url, _ := natsCfg["url"].(string)

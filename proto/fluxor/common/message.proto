@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package fluxor.common;
+
+option go_package = "github.com/fluxorio/fluxor/proto/fluxor/common";
+
+// Message represents a generic message for EventBus communication
+message Message {
+  string id = 1;
+  string address = 2;
+  bytes body = 3;
+  map<string, string> headers = 4;
+  string reply_address = 5;
+  int64 timestamp = 6;
+}
+
+// Request represents a request message
+message Request {
+  string request_id = 1;
+  string address = 2;
+  bytes payload = 3;
+  map<string, string> headers = 4;
+}
+
+// Response represents a response message
+message Response {
+  string request_id = 1;
+  bool success = 2;
+  bytes payload = 3;
+  string error = 4;
+  map<string, string> headers = 5;
+}
+

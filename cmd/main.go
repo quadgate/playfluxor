@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 	"github.com/fluxorio/fluxor/pkg/fx"
 	"github.com/fluxorio/fluxor/pkg/observability/prometheus"
 	"github.com/fluxorio/fluxor/pkg/web"
@@ -268,24 +268,24 @@ func (t *ExampleTask) Execute(ctx context.Context) error {
 }
 
 // createExampleWorkflow creates an example workflow
-func createExampleWorkflow() fluxor.Workflow {
-	step1 := fluxor.NewStep("step1", func(ctx context.Context, data interface{}) (interface{}, error) {
+func createExampleWorkflow() entrypoint.Workflow {
+	step1 := entrypoint.NewStep("step1", func(ctx context.Context, data interface{}) (interface{}, error) {
 		log.Println("Executing step 1")
 		return "step1-result", nil
 	})
 
-	step2 := fluxor.NewStep("step2", func(ctx context.Context, data interface{}) (interface{}, error) {
+	step2 := entrypoint.NewStep("step2", func(ctx context.Context, data interface{}) (interface{}, error) {
 		log.Printf("Executing step 2 with data: %v", data)
 		return "step2-result", nil
 	})
 
-	return fluxor.NewWorkflow("example-workflow", step1, step2)
+	return entrypoint.NewWorkflow("example-workflow", step1, step2)
 }
 
 // reactiveExample demonstrates reactive patterns
 func reactiveExample(eventBus core.EventBus) {
 	// Create a future
-	future := fluxor.NewFuture()
+	future := entrypoint.NewFuture()
 
 	// Register handlers
 	future.OnSuccess(func(result interface{}) {
@@ -303,7 +303,7 @@ func reactiveExample(eventBus core.EventBus) {
 	}()
 
 	// Example promise
-	promise := fluxor.NewPromise()
+	promise := entrypoint.NewPromise()
 	promise.OnSuccess(func(result interface{}) {
 		log.Printf("Promise succeeded: %v", result)
 	})

@@ -100,7 +100,7 @@ package main
 import "github.com/fluxorio/fluxor/pkg/fluxor"
 
 func main() {
-    app, _ := fluxor.NewMainVerticle("config.json")
+    app, _ := entrypoint.NewMainVerticle("config.json")
     app.DeployVerticle(NewWorkflowVerticle())
     app.Start() // Single binary, no runtime needed
 }

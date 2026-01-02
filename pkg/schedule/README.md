@@ -304,7 +304,7 @@ The schedule package integrates seamlessly with Fluxor's core components:
 
 - Uses `pkg/core/concurrency.Task` interface (no circular dependencies)
 - Can be used by `pkg/workflow` for schedule node execution
-- Can be used by `pkg/fluxor` runtime for scheduled tasks
+- Can be used by `pkg/entrypoint` runtime for scheduled tasks
 - Follows acyclic dependency pattern (depends on core, not vice versa)
 
 ## Examples

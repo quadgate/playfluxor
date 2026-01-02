@@ -9,13 +9,13 @@ package main
 
 import (
     "log"
-    "github.com/fluxorio/fluxor/pkg/fluxor"
+    "github.com/fluxorio/fluxor/pkg/entrypoint"
     "github.com/fluxorio/fluxor/pkg/core"
 )
 
 func main() {
     // 1. Create app with config
-    app, err := fluxor.NewMainVerticle("config.json")
+    app, err := entrypoint.NewMainVerticle("config.json")
     if err != nil {
         log.Fatal(err)
     }
@@ -58,7 +58,7 @@ Fluxor provides:
 ```
 pkg/
   core/            - Vertx, EventBus, Verticle, FluxorContext
-  fluxor/          - MainVerticle, Future/Promise, Workflows
+  entrypoint/      - MainVerticle, Future/Promise, Workflows
   web/             - FastHTTPServer, Router, Backpressure
   fx/              - Dependency injection (alternative pattern)
   lite/            - Minimal implementation (~500 LOC)
@@ -119,10 +119,11 @@ type MyVerticle struct{}
 func (v *MyVerticle) Start(ctx core.FluxorContext) error {
     // Initialize verticle
     consumer := ctx.EventBus().Consumer("my.address")
-    consumer.Handler(func(ctx core.FluxorContext, msg core.Message) error {
+    handler := func(ctx core.FluxorContext, msg core.Message) error {
         // Handle message
         return nil
-    })
+    }
+    consumer.Handler(handler)
     return nil
 }
 
@@ -157,17 +158,17 @@ msg, err := eventBus.Request("service.address", request, 5*time.Second)
 Create composable reactive workflows:
 
 ```go
-step1 := fluxor.NewStep("step1", func(ctx context.Context, data interface{}) (interface{}, error) {
+step1 := entrypoint.NewStep("step1", func(ctx context.Context, data interface{}) (interface{}, error) {
     // Process data
     return result, nil
 })
 
-step2 := fluxor.NewStep("step2", func(ctx context.Context, data interface{}) (interface{}, error) {
+step2 := entrypoint.NewStep("step2", func(ctx context.Context, data interface{}) (interface{}, error) {
     // Process with previous result
     return result, nil
 })
 
-workflow := fluxor.NewWorkflow("my-workflow", step1, step2)
+workflow := entrypoint.NewWorkflow("my-workflow", step1, step2)
 workflow.Execute(ctx)
 ```
 
@@ -242,7 +243,7 @@ See [pkg/workflow/README.md](pkg/workflow/README.md) for complete documentation.
 Handle asynchronous operations:
 
 ```go
-future := fluxor.NewFuture()
+future := entrypoint.NewFuture()
 
 future.OnSuccess(func(result interface{}) {
     // Handle success
@@ -256,7 +257,7 @@ future.OnFailure(func(err error) {
 future.Complete("result")
 
 // Or use a promise
-promise := fluxor.NewPromise()
+promise := entrypoint.NewPromise()
 promise.Complete("result")
 ```
 
@@ -265,7 +266,7 @@ promise.Complete("result")
 The runtime manages task execution and verticle deployment:
 
 ```go
-runtime := fluxor.NewRuntime(ctx)
+runtime := entrypoint.NewRuntime(ctx)
 
 // Deploy verticle
 runtime.Deploy(verticle)
@@ -350,12 +351,12 @@ package main
 
 import (
     "log"
-    "github.com/fluxorio/fluxor/pkg/fluxor"
+    "github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 func main() {
     // Simple: Local EventBus (in-memory)
-    app, err := fluxor.NewMainVerticle("config.json")
+    app, err := entrypoint.NewMainVerticle("config.json")
     if err != nil {
         log.Fatal(err)
     }
@@ -374,12 +375,12 @@ import (
     "context"
     "log"
     "github.com/fluxorio/fluxor/pkg/core"
-    "github.com/fluxorio/fluxor/pkg/fluxor"
+    "github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 func main() {
     // Cluster: NATS EventBus for distributed services
-    app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
+    app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
         EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
             natsCfg, _ := cfg["nats"].(map[string]any)
             return core.NewClusterEventBusJetStream(ctx, gocmd, core.ClusterJetStreamConfig{
@@ -563,11 +564,11 @@ go run .
 import (
     "context"
     "github.com/fluxorio/fluxor/pkg/core"
-    "github.com/fluxorio/fluxor/pkg/fluxor"
+    "github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 func main() {
-    app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
+    app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
         EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
             natsCfg, _ := cfg["nats"].(map[string]any)
             return core.NewClusterEventBusJetStream(ctx, gocmd, core.ClusterJetStreamConfig{

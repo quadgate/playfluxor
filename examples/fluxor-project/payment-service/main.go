@@ -5,13 +5,13 @@ import (
 	"log"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 
 	"github.com/quadgatefoundation/fluxor/examples/fluxor-project/payment-service/verticles"
 )
 
 func main() {
-	app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
+	app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
 		EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
 			natsCfg, _ := cfg["nats"].(map[string]any)
 			url, _ := natsCfg["url"].(string)

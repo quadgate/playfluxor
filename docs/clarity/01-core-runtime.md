@@ -536,4 +536,4 @@ All 8 issues have been addressed:
 - `pkg/core/eventbus_cluster_jetstream.go`
 - `pkg/core/eventbus_cluster_nats.go`
 - `pkg/core/context_test.go`
-- `pkg/fluxor/fluxor.go`
+- `pkg/entrypoint/fluxor.go`

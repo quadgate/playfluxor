@@ -31,7 +31,7 @@ pkg/
 ├── db/                # Database - phụ thuộc core
 │   └── pool.go
 │
-├── fluxor/            # High-level runtime - phụ thuộc core, web
+├── entrypoint/        # High-level runtime - phụ thuộc core, web
 │   └── main_verticle.go
 │
 └── lite/              # Minimal variant - acyclic dependencies
@@ -216,7 +216,7 @@ graph TD
     Workflow[pkg/workflow<br/>Depends: core]
     Observability[pkg/observability<br/>Depends: core]
     DB[pkg/datanas<br/>Depends: core]
-    Fluxor[pkg/fluxor<br/>Depends: core, web]
+    Fluxor[pkg/entrypoint<br/>Depends: core, web]
     Lite[pkg/lite<br/>Acyclic minimal]
     
     Core --> Web
@@ -265,7 +265,7 @@ graph TD
 
 1. **Circular dependencies**
    ```go
-   // Bad: pkg/web imports pkg/fluxor, pkg/fluxor imports pkg/web
+   // Bad: pkg/web imports pkg/entrypoint, pkg/entrypoint imports pkg/web
    ```
 
 2. **Export implementation details**
@@ -279,7 +279,7 @@ graph TD
 3. **God packages**
    ```go
    // Bad: Everything in one package
-   pkg/fluxor/
+   pkg/entrypoint/
        eventbus.go
        http.go
        workflow.go

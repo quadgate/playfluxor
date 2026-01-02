@@ -1,4 +1,4 @@
-package fluxor
+package entrypoint
 
 import (
 	"context"

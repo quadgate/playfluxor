@@ -12,7 +12,7 @@ This document is an onboarding-friendly overview of how the repo fits together: 
   - `pkg/core`: **Vertx**, **Verticle**, **FluxorContext**, **EventBus**, validation, request-id, concurrency wrappers
   - `pkg/web`: **FastHTTPServer** + **FastRouter** + middleware primitives
   - `pkg/fx`: DI/lifecycle bootstrap (constructs Vertx + injects dependencies)
-  - `pkg/fluxor`: workflow/runtime utilities + `MainVerticle` bootstrap
+  - `pkg/entrypoint`: workflow/runtime utilities + `MainVerticle` bootstrap
   - `pkg/datanas`: database pool/component
   - `pkg/observability/*`: OpenTelemetry + Prometheus integrations
   - `pkg/lite/*`: smaller acyclic module graph (core/fx/web/fluxor)
@@ -45,13 +45,13 @@ flowchart TD
   subgraph EP[Entrypoints (cmd/*, examples/*)]
     EP1[cmd/main.go<br/>fx.New + FastHTTPServer]
     EP2[cmd/enterprise/main.go<br/>fx.New + middleware + db + otel/prometheus]
-    EP3[examples/fluxor-project/*<br/>fluxor.MainVerticle + clustered EventBus]
+    EP3[examples/fluxor-project/*<br/>entrypoint.MainVerticle + clustered EventBus]
   end
 
   %% Bootstrap
   EP1 --> FX[fx.New(ctx)<br/>DI + lifecycle]
   EP2 --> FX
-  EP3 --> MV[fluxor.NewMainVerticleWithOptions(configPath, opts)]
+  EP3 --> MV[entrypoint.NewMainVerticleWithOptions(configPath, opts)]
 
   %% Core runtime
   FX --> VX[core.NewVertxWithOptions(ctx, VertxOptions)]
@@ -79,7 +79,7 @@ flowchart TD
 - **Entrypoint** (a `main()` under `cmd/*` or an example under `examples/*`)
   - chooses a bootstrap style:
     - **DI bootstrap** via `pkg/fx` (see `cmd/main.go`, `cmd/enterprise/main.go`)
-    - **MainVerticle bootstrap** via `pkg/fluxor` (see `examples/fluxor-project/*`)
+    - **MainVerticle bootstrap** via `pkg/entrypoint` (see `examples/fluxor-project/*`)
 - **Runtime creation**
   - all roads lead to **`core.NewVertxWithOptions(...)`**, which constructs a **Vertx** and its **EventBus**
   - `VertxOptions.EventBusFactory` can swap the EventBus implementation (in-memory vs clustered)
@@ -117,7 +117,7 @@ flowchart TD
 
 ### `examples/fluxor-project` (multi-service messaging over NATS/JetStream)
 
-- Uses `fluxor.NewMainVerticleWithOptions(...)` to:
+- Uses `entrypoint.NewMainVerticleWithOptions(...)` to:
   - load config from file
   - create **Vertx** with an `EventBusFactory` returning **JetStream-backed clustered EventBus**
   - deploy service Verticles and block on signals (`Start()`)
@@ -143,7 +143,7 @@ flowchart TD
 - Provides:
   - `Context()` (Go context)
   - `Vertx()` and `EventBus()`
-  - `Config()` key/value map (used heavily by `fluxor.MainVerticle` config injection)
+  - `Config()` key/value map (used heavily by `entrypoint.MainVerticle` config injection)
 
 ### Verticle (`pkg/core/verticle.go`)
 
@@ -183,7 +183,7 @@ flowchart TD
 - **`pkg/core`**: the lowest-level stable API surface (runtime + messaging + context)
 - **`pkg/web`**: HTTP server + router + middleware pipeline; uses Vertx/EventBus
 - **`pkg/fx`**: convenience bootstrap to wire dependencies and lifecycle
-- **`pkg/fluxor`**: workflow/runtime utilities + `MainVerticle` bootstrap for “main-like” apps
+- **`pkg/entrypoint`**: workflow/runtime utilities + `MainVerticle` bootstrap for "main-like" apps
 - **`pkg/observability/*`**: middleware + helpers for metrics/tracing
 - **`pkg/datanas`**: database pooling + health integration
 - **`pkg/lite/*`**: alternate minimal dependency graph (use when you want a smaller surface)

@@ -16,3 +16,29 @@ clean-wasm:
 	@rm -rf pkg/wasm/dist
 	@echo "Cleaned WASM build artifacts"
 
+.PHONY: proto generate-proto clean-proto
+
+# Generate Go code from protobuf definitions
+proto: generate-proto
+
+generate-proto:
+	@echo "Generating Go code from protobuf definitions..."
+	@if ! command -v protoc > /dev/null; then \
+		echo "Error: protoc not found. Please install Protocol Buffers compiler:"; \
+		echo "  macOS: brew install protobuf"; \
+		echo "  Linux: apt-get install protobuf-compiler"; \
+		echo "  Or download from: https://grpc.io/docs/protoc-installation/"; \
+		exit 1; \
+	fi
+	@mkdir -p proto/fluxor/common
+	@protoc \
+		--go_out=. \
+		--go_opt=paths=source_relative \
+		proto/fluxor/common/*.proto
+	@echo "Protobuf code generation complete!"
+
+clean-proto:
+	@echo "Cleaning generated protobuf code..."
+	@find proto -name "*.pb.go" -delete
+	@echo "Cleaned protobuf build artifacts"
+

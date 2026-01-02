@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 // --- Ping Reactor ---
@@ -59,7 +59,7 @@ func (p *PongReactor) OnStop() error { return nil }
 
 // --- Main ---
 func main() {
-	rt := fluxor.New()
+	rt := entrypoint.New()
 
 	// Deploy Ping
 	rt.Deploy(&PingReactor{}, nil)

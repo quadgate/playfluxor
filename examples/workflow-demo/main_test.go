@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 	"github.com/fluxorio/fluxor/pkg/workflow"
 )
 
@@ -107,7 +107,7 @@ func TestWorkflowExecution(t *testing.T) {
 	defer gocmd.Close()
 
 	// Create app and deploy workflow verticle
-	app, err := fluxor.NewMainVerticle("")
+	app, err := entrypoint.NewMainVerticle("")
 	if err != nil {
 		t.Fatalf("Failed to create app: %v", err)
 	}
@@ -343,7 +343,7 @@ func TestWorkflowWithHighAmount(t *testing.T) {
 	defer gocmd.Close()
 
 	// Create app and deploy workflow verticle
-	app, err := fluxor.NewMainVerticle("")
+	app, err := entrypoint.NewMainVerticle("")
 	if err != nil {
 		t.Fatalf("Failed to create app: %v", err)
 	}

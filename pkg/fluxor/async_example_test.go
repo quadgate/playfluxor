@@ -1,4 +1,4 @@
-package fluxor_test
+package entrypoint_test
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 // ExampleFutureT_Await demonstrates async/await-style syntax

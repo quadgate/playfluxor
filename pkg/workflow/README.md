@@ -18,12 +18,12 @@ An n8n-like workflow engine for Fluxor using EventBus for node communication.
 package main
 
 import (
-    "github.com/fluxorio/fluxor/pkg/fluxor"
+    "github.com/fluxorio/fluxor/pkg/entrypoint"
     "github.com/fluxorio/fluxor/pkg/workflow"
 )
 
 func main() {
-    app, _ := fluxor.NewMainVerticle("")
+    app, _ := entrypoint.NewMainVerticle("")
 
     // Create workflow verticle with HTTP API
     wfVerticle := workflow.NewWorkflowVerticle(&workflow.WorkflowVerticleConfig{

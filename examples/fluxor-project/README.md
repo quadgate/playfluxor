@@ -77,7 +77,7 @@ This folder demonstrates a complete microservices architecture using Fluxor, sho
 ### 1. MainVerticle Pattern with Cluster EventBus
 
 ```go
-app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
+app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
     EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
         natsCfg, _ := cfg["nats"].(map[string]any)
         return core.NewClusterEventBusJetStream(ctx, gocmd, core.ClusterJetStreamConfig{

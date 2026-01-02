@@ -211,7 +211,7 @@ future.onSuccess(result -> {
 **Go/Fluxor:**
 ```go
 // Option 1: Vert.x style (callbacks)
-future := fluxor.NewFuture()
+future := entrypoint.NewFuture()
 future.OnSuccess(func(result interface{}) {
     fmt.Println(result)
 }).OnFailure(func(err error) {

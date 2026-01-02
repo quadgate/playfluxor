@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 
 	"github.com/fluxorio/fluxor/examples/fluxor-project/common/contracts"
 )
@@ -94,7 +94,7 @@ func main() {
 	logger.Info("Starting fluxor runtime...")
 
 	// Create runtime with NATS EventBus (same as all-in-one)
-	app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
+	app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
 		EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
 			natsCfg, _ := cfg["nats"].(map[string]any)
 			url, _ := natsCfg["url"].(string)

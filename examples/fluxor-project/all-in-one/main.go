@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 
 	apigw "github.com/quadgatefoundation/fluxor/examples/fluxor-project/api-gateway/verticles"
 	flox "github.com/quadgatefoundation/fluxor/examples/fluxor-project/flox-service/verticles"
@@ -17,7 +17,7 @@ func main() {
 	logger := core.NewDefaultLogger()
 	logger.Info("Starting all-in-one server...")
 
-	app, err := fluxor.NewMainVerticleWithOptions("config.json", fluxor.MainVerticleOptions{
+	app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
 		EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
 			natsCfg, _ := cfg["nats"].(map[string]any)
 			url, _ := natsCfg["url"].(string)

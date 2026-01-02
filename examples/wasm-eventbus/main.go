@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/fluxor"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 )
 
 func main() {
 	// Create app
-	app, err := fluxor.NewMainVerticle("")
+	app, err := entrypoint.NewMainVerticle("")
 	if err != nil {
 		log.Fatal(err)
 	}
