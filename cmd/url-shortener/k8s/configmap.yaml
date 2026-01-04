@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: url-shortener-config
+data:
+  base-url: "http://localhost:8080"
+  # Update this to your actual domain in production
+  # base-url: "https://short.example.com"
+

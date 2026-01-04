@@ -44,6 +44,12 @@ func NewMainVerticle(configPath string) (*MainVerticle, error) {
 	return NewMainVerticleWithOptions(configPath, MainVerticleOptions{})
 }
 
+// NewMainVerticleWithoutConfig creates an app runtime without loading any config file.
+// This is equivalent to calling NewMainVerticle("").
+func NewMainVerticleWithoutConfig() (*MainVerticle, error) {
+	return NewMainVerticle("")
+}
+
 // NewMainVerticleWithOptions is like NewMainVerticle but allows customizing the underlying GoCMD/EventBus.
 func NewMainVerticleWithOptions(configPath string, opts MainVerticleOptions) (*MainVerticle, error) {
 	rootCtx, cancel := context.WithCancel(context.Background())

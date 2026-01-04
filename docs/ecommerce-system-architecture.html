@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>ecommerce-system-architecture</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5/github-markdown.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+</head>
+<body>
+<h1 id="e-commerce-system-architecture-design">E-commerce System
+Architecture Design</h1>
+<h2 id="executive-summary">Executive Summary</h2>
+<p>This document presents a high-level architecture design for a
+commercial e-commerce system capable of handling <strong>6,000
+concurrent requests</strong> with strict constraints: - Maximum
+<strong>6 servers</strong> total - Maximum <strong>3 relational database
+servers</strong> - Each database server supports maximum <strong>300
+concurrent connections</strong></p>
+<p>The system must ensure <strong>data consistency</strong> (no
+overselling) and provide <strong>real-time feedback</strong> with
+minimal latency, while maintaining high availability and
+scalability.</p>
+<h2 id="system-requirements">System Requirements</h2>
+<h3 id="main-requirements">Main Requirements</h3>
+<ol type="1">
+<li><strong>Data Consistency</strong>: Never allow successful purchases
+to exceed available inventory</li>
+<li><strong>Real-time Feedback</strong>: Lowest possible latency for
+user interactions</li>
+</ol>
+<h3 id="bonus-requirements">Bonus Requirements</h3>
+<ol type="1">
+<li><strong>High Availability</strong>: No single point of failure</li>
+<li><strong>Scalability</strong>: Easy to scale when products and users
+increase</li>
+</ol>
+<h3 id="constraints">Constraints</h3>
+<ul>
+<li><strong>N = 6,000</strong>: Concurrent requests (viewing or
+purchasing)</li>
+<li><strong>S = 6</strong>: Maximum total servers</li>
+<li><strong>C = 300</strong>: Maximum concurrent connections per
+database server</li>
+</ul>
+<h2 id="high-level-architecture">High-Level Architecture</h2>
+<div class="mermaid">graph TB
+    subgraph clientLayer[&quot;Client Layer&quot;]
+        Users[Users/Web Clients]
+    end
+    
+    subgraph lbLayer[&quot;Load Balancer - 1 Server&quot;]
+        LB[&quot;Load Balancer\nNginx/HAProxy&quot;]
+    end
+    
+    subgraph gatewayLayer[&quot;API Gateway Layer - 1 Server&quot;]
+        Gateway[&quot;Fluxor HTTP Server\nAPI Gateway\nInput Validation\nRequest Routing\nRate Limiting\nSimple Reads from Redis&quot;]
+    end
+    
+    subgraph appLayer[&quot;Application Layer - 2 Servers&quot;]
+        App1[&quot;Backend Service 1\nGo/Fluxor\nRead-Heavy Operations&quot;]
+        App2[&quot;Backend Service 2\nGo/Fluxor\nRead-Heavy Operations&quot;]
+        Spring1[&quot;Spring Boot Service 1\nPayment Processing\nAdmin Operations\nProduct Management&quot;]
+        Spring2[&quot;Spring Boot Service 2\nPayment Processing\nAdmin Operations\nProduct Management&quot;]
+    end
+    
+    subgraph cacheLayer[&quot;Cache Layer&quot;]
+        Redis[&quot;Redis Cluster\nProduct Inventory Cache\nSession Cache\nDistributed Locks&quot;]
+    end
+    
+    subgraph dbLayer[&quot;Database Layer - 3 Servers&quot;]
+        DB1[(&quot;PostgreSQL Primary\nWrite Operations&quot;)]
+        DB2[(&quot;PostgreSQL Replica 1\nRead Operations&quot;)]
+        DB3[(&quot;PostgreSQL Replica 2\nRead Operations&quot;)]
+    end
+    
+    subgraph mqLayer[&quot;Message Queue&quot;]
+        MQ[&quot;Message Queue\nNATS/Redis Streams\nPurchase Order Queue&quot;]
+    end
+    
+    Users --&gt;|&quot;6000 concurrent requests&quot;| LB
+    LB --&gt;|&quot;Distribute load&quot;| Gateway
+    Gateway --&gt;|&quot;Simple reads (60%)&quot;| Redis
+    Gateway --&gt;|&quot;Route complex reads (40%)&quot;| App1
+    Gateway --&gt;|&quot;Route complex reads (40%)&quot;| App2
+    Gateway --&gt;|&quot;Route write/admin requests&quot;| Spring1
+    Gateway --&gt;|&quot;Route write/admin requests&quot;| Spring2
+    
+    App1 --&gt;|&quot;Read from cache&quot;| Redis
+    App2 --&gt;|&quot;Read from cache&quot;| Redis
+    Spring1 --&gt;|&quot;Write to cache&quot;| Redis
+    Spring2 --&gt;|&quot;Write to cache&quot;| Redis
+    
+    App1 -.-&gt;|&quot;Cache miss&quot;| DB2
+    App2 -.-&gt;|&quot;Cache miss&quot;| DB3
+    Spring1 --&gt;|&quot;Write transactions&quot;| DB1
+    Spring2 --&gt;|&quot;Write transactions&quot;| DB1
+    
+    Spring1 --&gt;|&quot;Publish purchase orders&quot;| MQ
+    Spring2 --&gt;|&quot;Publish purchase orders&quot;| MQ
+    MQ --&gt;|&quot;Process orders&quot;| Spring1
+    MQ --&gt;|&quot;Process orders&quot;| Spring2
+    
+    Spring1 --&gt;|&quot;Sync inventory updates&quot;| Redis
+    Spring2 --&gt;|&quot;Sync inventory updates&quot;| Redis</div>
+<h2 id="architecture-components">Architecture Components</h2>
+<h3 id="load-balancer-1-server">1. Load Balancer (1 Server)</h3>
+<p><strong>Technology</strong>: Nginx or HAProxy</p>
+<p><strong>Responsibilities</strong>: - Distribute 6,000 concurrent
+requests across API Gateway instances - Health checking and automatic
+failover - SSL/TLS termination - Request rate limiting at network
+level</p>
+<p><strong>Configuration</strong>: - Round-robin or least-connections
+algorithm - Health check interval: 5 seconds - Failover threshold: 3
+consecutive failures</p>
+<h3 id="api-gateway-1-server">2. API Gateway (1 Server)</h3>
+<p><strong>Technology</strong>: Fluxor HTTP Server (FastHTTP)</p>
+<p><strong>Responsibilities</strong>: - <strong>Input
+Validation</strong>: Validate all incoming requests (JSON schema,
+required fields, data types) - <strong>Simple Read Operations</strong>:
+Handle simple read requests directly from Redis cache - Home page
+requests (hot products, featured items) - Simple product detail by ID
+(single product lookup) - Static/semi-static content (categories,
+banners) - <strong>Performance</strong>: &lt; 5ms latency for cache hits
+- <strong>Request Routing</strong>: Route requests to appropriate
+backend services - Complex read operations → Backend Services
+(Go/Fluxor) - Product search with filters - Product listing with
+pagination/sorting - Aggregated queries (recommendations, related
+products) - Write operations (purchases, admin) → Spring Boot Services -
+<strong>Rate Limiting</strong>: Per-user/IP rate limiting -
+<strong>Authentication/Authorization</strong>: JWT token validation -
+<strong>Request/Response Transformation</strong>: Format conversion if
+needed - <strong>Circuit Breaking</strong>: Protect downstream
+services</p>
+<p><strong>Key Features</strong>: - Low latency (&lt; 5ms overhead for
+routing, &lt; 2ms for direct Redis reads) - High throughput (10,000+
+req/s) - Built-in backpressure handling - Request ID generation and
+tracing - Direct Redis connection for simple reads (bypass backend
+services)</p>
+<h3 id="backend-services---read-heavy-2-servers">3. Backend Services -
+Read-Heavy (2 Servers)</h3>
+<p><strong>Technology</strong>: Go with Fluxor Framework</p>
+<p><strong>Responsibilities</strong>: - <strong>Complex Read
+Operations</strong>: Handle complex read requests requiring business
+logic - Product search with multiple filters (category, price range,
+rating, etc.) - Product listing with pagination, sorting, and filtering
+- Aggregated queries (product recommendations, related products,
+trending items) - Multi-product queries (product comparisons, batch
+lookups) - Category browsing with filters and sorting - <strong>Cache
+Management</strong>: Read product data from Redis cache (primary source)
+- <strong>Database Fallback</strong>: Query database replicas on cache
+miss - <strong>Data Aggregation</strong>: Combine data from multiple
+sources (cache + DB) - <strong>Search Functionality</strong>: Full-text
+search with ranking and relevance</p>
+<p><strong>Design Pattern</strong>: - <strong>Cache-Aside
+Pattern</strong>: Check Redis first, if miss → DB → update cache -
+<strong>Stateless Design</strong>: No shared state, enables horizontal
+scaling - <strong>Connection Pooling</strong>: Efficient connection
+management to database replicas - <strong>Request Routing</strong>:
+Receive complex queries from API Gateway</p>
+<p><strong>Performance</strong>: - Cache hit: &lt; 20ms (includes
+business logic processing) - Cache miss: &lt; 100ms (DB query + cache
+update + response) - Throughput: 3,000 requests/second per service</p>
+<h3 id="spring-boot-services---write-operations-2-servers">4. Spring
+Boot Services - Write Operations (2 Servers)</h3>
+<p><strong>Technology</strong>: Spring Boot (Java)</p>
+<p><strong>Responsibilities</strong>: - <strong>Payment
+Processing</strong>: Handle purchase transactions - <strong>Product
+Management</strong>: Admin operations (CRUD) - <strong>Inventory
+Updates</strong>: Decrement stock on purchase - <strong>Order
+Processing</strong>: Create and manage orders - <strong>Cache
+Synchronization</strong>: Update Redis after DB writes</p>
+<p><strong>Design Pattern</strong>: - <strong>Write-Through
+Pattern</strong>: Write to DB → Update cache - Transaction management
+for consistency - Message queue integration for async processing</p>
+<h3 id="redis-cache-layer">5. Redis Cache Layer</h3>
+<p><strong>Technology</strong>: Redis (can run on application servers or
+dedicated)</p>
+<p><strong>Responsibilities</strong>: - <strong>Product Inventory
+Cache</strong>: Fast lookups (&lt; 1ms) - <strong>Session
+Storage</strong>: User sessions - <strong>Distributed Locks</strong>:
+Prevent race conditions - <strong>Rate Limiting Data</strong>: Track
+request rates - <strong>Cache Warming</strong>: Pre-load hot
+products</p>
+<p><strong>Data Structure</strong>: - Hash: <code>product:{id}</code> →
+inventory, price, details - Sorted Set: Hot products by view count -
+String: Distributed locks with TTL</p>
+<h3 id="database-layer-3-servers">6. Database Layer (3 Servers)</h3>
+<p><strong>Technology</strong>: PostgreSQL</p>
+<p><strong>Architecture</strong>: - <strong>Primary Database (1
+server)</strong>: All write operations - Purchase transactions -
+Inventory updates - Admin operations - <strong>Replica 1 (1
+server)</strong>: Read operations for Backend Service 1 -
+<strong>Replica 2 (1 server)</strong>: Read operations for Backend
+Service 2</p>
+<p><strong>Connection Management</strong>: - Each server: Max 300
+concurrent connections - Backend Services: 50-100 connections per
+service to replicas - Spring Boot Services: 100-150 connections to
+primary - Total: ~450 connections (within 900 limit)</p>
+<p><strong>Replication</strong>: - Streaming replication (synchronous
+for critical data) - Replication lag monitoring - Automatic failover
+capability</p>
+<h3 id="message-queue">7. Message Queue</h3>
+<p><strong>Technology</strong>: NATS (integrated with Fluxor) or Redis
+Streams</p>
+<p><strong>Responsibilities</strong>: - <strong>Purchase Order
+Queue</strong>: Async processing of purchases - <strong>Inventory Update
+Queue</strong>: Batch inventory updates - <strong>Event
+Publishing</strong>: System events (order created, payment
+processed)</p>
+<p><strong>Benefits</strong>: - Decouple purchase processing from API
+response - Enable retry mechanisms - Support event-driven
+architecture</p>
+<h2 id="technology-stack-analysis">Technology Stack Analysis</h2>
+<h3 id="recommended-architecture-hybrid-stack">Recommended Architecture:
+Hybrid Stack</h3>
+<h4 id="option-1-fluxor-spring-boot-hybrid-recommended">Option 1: Fluxor
++ Spring Boot Hybrid (RECOMMENDED)</h4>
+<p><strong>Components</strong>:</p>
+<ul>
+<li><strong>API Gateway</strong>: Fluxor HTTP Server (Go)</li>
+<li><strong>Read Services</strong>: Go/Fluxor Backend Services</li>
+<li><strong>Write Services</strong>: Spring Boot (Java)</li>
+<li><strong>Database</strong>: PostgreSQL</li>
+<li><strong>Cache</strong>: Redis</li>
+<li><strong>Queue</strong>: NATS or Redis Streams</li>
+</ul>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>✅ <strong>High Performance</strong>: Fluxor FastHTTP for
+low-latency gateway</li>
+<li>✅ <strong>Mature Ecosystem</strong>: Spring Boot for complex
+business logic</li>
+<li>✅ <strong>Best of Both Worlds</strong>: Go for I/O-bound, Java for
+business logic</li>
+<li>✅ <strong>Proven Patterns</strong>: Spring Boot has extensive
+e-commerce libraries</li>
+<li>✅ <strong>Team Flexibility</strong>: Can leverage both Go and Java
+expertise</li>
+<li>✅ <strong>Event-Driven</strong>: Fluxor’s event bus for service
+communication</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>⚠️ <strong>Complexity</strong>: Two language ecosystems to
+maintain</li>
+<li>⚠️ <strong>Deployment</strong>: Need to manage both Go and Java
+services</li>
+<li>⚠️ <strong>Learning Curve</strong>: Team needs knowledge of both
+stacks</li>
+</ul>
+<p><strong>Use Cases</strong>:</p>
+<ul>
+<li>API Gateway: Fluxor (high throughput, low latency)</li>
+<li>Read-heavy: Fluxor (fast cache lookups)</li>
+<li>Write-heavy: Spring Boot (transaction management, complex business
+rules)</li>
+</ul>
+<h4 id="option-2-pure-gofluxor-stack">Option 2: Pure Go/Fluxor
+Stack</h4>
+<p><strong>Components</strong>:</p>
+<ul>
+<li><strong>All Services</strong>: Go with Fluxor Framework</li>
+<li><strong>Database</strong>: PostgreSQL</li>
+<li><strong>Cache</strong>: Redis</li>
+<li><strong>Queue</strong>: NATS</li>
+</ul>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>✅ <strong>Consistency</strong>: Single language and framework</li>
+<li>✅ <strong>Performance</strong>: Excellent concurrency model</li>
+<li>✅ <strong>Low Latency</strong>: FastHTTP for all services</li>
+<li>✅ <strong>Event-Driven</strong>: Built-in event bus</li>
+<li>✅ <strong>Simple Deployment</strong>: Single runtime
+environment</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>⚠️ <strong>Ecosystem</strong>: Smaller ecosystem than
+Java/Spring</li>
+<li>⚠️ <strong>Business Logic</strong>: May need to build more from
+scratch</li>
+<li>⚠️ <strong>Payment Integration</strong>: Fewer pre-built
+integrations</li>
+</ul>
+<h4 id="option-3-pure-spring-boot-stack">Option 3: Pure Spring Boot
+Stack</h4>
+<p><strong>Components</strong>:</p>
+<ul>
+<li><strong>All Services</strong>: Spring Boot (Java)</li>
+<li><strong>API Gateway</strong>: Spring Cloud Gateway</li>
+<li><strong>Database</strong>: PostgreSQL</li>
+<li><strong>Cache</strong>: Redis</li>
+<li><strong>Queue</strong>: RabbitMQ or Kafka</li>
+</ul>
+<p><strong>Pros</strong>:</p>
+<ul>
+<li>✅ <strong>Mature Ecosystem</strong>: Extensive libraries and
+integrations</li>
+<li>✅ <strong>Enterprise Features</strong>: Built-in security,
+monitoring, tracing</li>
+<li>✅ <strong>Team Familiarity</strong>: Java is widely known</li>
+<li>✅ <strong>Payment Gateways</strong>: Many pre-built
+integrations</li>
+</ul>
+<p><strong>Cons</strong>:</p>
+<ul>
+<li>⚠️ <strong>Performance</strong>: Higher latency than Go</li>
+<li>⚠️ <strong>Resource Usage</strong>: Higher memory footprint</li>
+<li>⚠️ <strong>Complexity</strong>: Spring Boot can be heavyweight</li>
+</ul>
+<h2 id="detailed-system-flow">Detailed System Flow</h2>
+<h3 id="flow-1a-simple-product-view-api-gateway-direct-read">Flow 1a:
+Simple Product View (API Gateway Direct Read)</h3>
+<p><strong>Use Case</strong>: Simple product detail by ID, home page hot
+products, featured items</p>
+<div class="mermaid">sequenceDiagram
+    participant User
+    participant LB as Load Balancer
+    participant Gateway as Fluxor API Gateway
+    participant Redis
+    
+    User-&gt;&gt;LB: GET /api/products/123
+    LB-&gt;&gt;Gateway: Forward request
+    Gateway-&gt;&gt;Gateway: Validate request
+    Gateway-&gt;&gt;Redis: Check cache (product:123)
+    
+    alt Cache Hit
+        Redis--&gt;&gt;Gateway: Return cached data
+        Gateway--&gt;&gt;LB: Product data
+        LB--&gt;&gt;User: &quot;Product info (&lt; 5ms)&quot;
+    else Cache Miss
+        Gateway--&gt;&gt;LB: Error 404 or route to Backend Service
+        LB--&gt;&gt;User: Product not found or fallback
+    end</div>
+<p><strong>Performance</strong>: - Cache hit: &lt; 5ms total latency
+(fastest path) - Cache miss: Route to Backend Service (Flow 1b) or
+return 404 - Throughput: 8,000+ requests/second (API Gateway direct)</p>
+<p><strong>When to Use</strong>: - Single product lookup by ID - Home
+page content (hot products, featured items) - Static/semi-static content
+- High-frequency, low-complexity queries</p>
+<h3 id="flow-1b-complex-product-searchlisting-backend-service">Flow 1b:
+Complex Product Search/Listing (Backend Service)</h3>
+<p><strong>Use Case</strong>: Product search with filters, pagination,
+sorting, aggregated queries</p>
+<div class="mermaid">sequenceDiagram
+    participant User
+    participant LB as Load Balancer
+    participant Gateway as Fluxor API Gateway
+    participant Backend as Backend Service
+    participant Redis
+    participant DB as PostgreSQL Replica
+    
+    User-&gt;&gt;LB: GET /api/products?category=electronics&amp;price_min=100&amp;sort=rating
+    LB-&gt;&gt;Gateway: Forward request
+    Gateway-&gt;&gt;Gateway: Validate request
+    Gateway-&gt;&gt;Gateway: Detect complex query
+    Gateway-&gt;&gt;Backend: Route to backend service
+    Backend-&gt;&gt;Backend: Process filters, pagination, sorting
+    Backend-&gt;&gt;Redis: Check cache (search:electronics:100:rating)
+    
+    alt Cache Hit
+        Redis--&gt;&gt;Backend: Return cached results
+        Backend-&gt;&gt;Backend: Apply business logic, format response
+        Backend--&gt;&gt;Gateway: Product list data
+        Gateway--&gt;&gt;LB: Response
+        LB--&gt;&gt;User: &quot;Product list (&lt; 20ms)&quot;
+    else Cache Miss
+        Backend-&gt;&gt;DB: Query products with filters
+        DB--&gt;&gt;Backend: Product data
+        Backend-&gt;&gt;Backend: Process, aggregate, format
+        Backend-&gt;&gt;Redis: Update cache (search results)
+        Backend--&gt;&gt;Gateway: Product list data
+        Gateway--&gt;&gt;LB: Response
+        LB--&gt;&gt;User: &quot;Product list (&lt; 100ms)&quot;
+    end</div>
+<p><strong>Performance</strong>: - Cache hit: &lt; 20ms total latency
+(includes business logic) - Cache miss: &lt; 100ms total latency (DB
+query + processing + cache update) - Throughput: 3,000 requests/second
+per backend service</p>
+<p><strong>When to Use</strong>: - Product search with multiple filters
+- Product listing with pagination/sorting - Aggregated queries
+(recommendations, related products) - Complex business logic required -
+Multi-product operations</p>
+<h3 id="flow-2-product-purchase-write-heavy">Flow 2: Product Purchase
+(Write-Heavy)</h3>
+<div class="mermaid">sequenceDiagram
+    participant User
+    participant LB as Load Balancer
+    participant Gateway as Fluxor API Gateway
+    participant Spring as Spring Boot Service
+    participant Redis
+    participant DB as PostgreSQL Primary
+    participant MQ as Message Queue
+    
+    User-&gt;&gt;LB: POST /api/purchase
+    LB-&gt;&gt;Gateway: Forward request
+    Gateway-&gt;&gt;Gateway: Validate request body
+    Gateway-&gt;&gt;Spring: Route to Spring Boot service
+    
+    Spring-&gt;&gt;Redis: Acquire distributed lock (product:123)
+    alt Lock Acquired
+        Spring-&gt;&gt;Redis: Check inventory cache
+        alt Sufficient Inventory
+            Spring-&gt;&gt;DB: Begin transaction
+            Spring-&gt;&gt;DB: SELECT inventory FOR UPDATE
+            Spring-&gt;&gt;DB: UPDATE inventory SET stock = stock - 1
+            Spring-&gt;&gt;DB: INSERT INTO orders
+            Spring-&gt;&gt;DB: COMMIT transaction
+            Spring-&gt;&gt;Redis: Update cache (inventory - 1)
+            Spring-&gt;&gt;Redis: Release lock
+            Spring-&gt;&gt;MQ: Publish order event
+            Spring--&gt;&gt;Gateway: &quot;Success response (201)&quot;
+            Gateway--&gt;&gt;LB: Response
+            LB--&gt;&gt;User: &quot;Order confirmed (&lt; 200ms)&quot;
+        else Insufficient Inventory
+            Spring-&gt;&gt;Redis: Release lock
+            Spring--&gt;&gt;Gateway: &quot;Error (400 - Out of stock)&quot;
+            Gateway--&gt;&gt;LB: Response
+            LB--&gt;&gt;User: Out of stock
+        end
+    else Lock Failed
+        Spring--&gt;&gt;Gateway: &quot;Error (429 - Too many requests)&quot;
+        Gateway--&gt;&gt;LB: Response
+        LB--&gt;&gt;User: Please retry
+    end</div>
+<p><strong>Consistency Guarantees</strong>: 1. <strong>Distributed
+Lock</strong>: Prevents concurrent purchases of same product 2.
+<strong>Database Transaction</strong>: ACID guarantees with
+<code>SELECT FOR UPDATE</code> 3. <strong>Optimistic Locking</strong>:
+Version field in product table 4. <strong>Cache
+Synchronization</strong>: Update cache after successful DB write</p>
+<p><strong>Performance</strong>: - Typical purchase: &lt; 200ms - Under
+load: &lt; 500ms (with retries) - Throughput: 1,000 purchases/second per
+Spring Boot service</p>
+<h3 id="flow-3-admin-product-management">Flow 3: Admin Product
+Management</h3>
+<div class="mermaid">sequenceDiagram
+    participant Admin
+    participant LB as Load Balancer
+    participant Gateway as Fluxor API Gateway
+    participant Spring as Spring Boot Service
+    participant Redis
+    participant DB as PostgreSQL Primary
+    
+    Admin-&gt;&gt;LB: POST /api/admin/products
+    LB-&gt;&gt;Gateway: Forward request
+    Gateway-&gt;&gt;Gateway: Validate admin token
+    Gateway-&gt;&gt;Spring: Route to Spring Boot service
+    
+    Spring-&gt;&gt;DB: Begin transaction
+    Spring-&gt;&gt;DB: INSERT/UPDATE product
+    Spring-&gt;&gt;DB: COMMIT transaction
+    Spring-&gt;&gt;Redis: Invalidate cache (product:*)
+    Spring-&gt;&gt;Redis: Update cache with new data
+    Spring--&gt;&gt;Gateway: Success response
+    Gateway--&gt;&gt;LB: Response
+    LB--&gt;&gt;Admin: Product updated</div>
+<h2 id="capacity-planning-analysis">Capacity Planning Analysis</h2>
+<h3 id="request-distribution">Request Distribution</h3>
+<p><strong>Total Concurrent Requests</strong>: 6,000</p>
+<p><strong>Assumptions</strong>: - 80% read operations (4,800 requests)
+- 60% simple reads (2,880 requests) → API Gateway direct from Redis -
+40% complex reads (1,920 requests) → Backend Services - 20% write
+operations (1,200 requests)</p>
+<p><strong>Distribution</strong>:</p>
+<ol type="1">
+<li><strong>Load Balancer → API Gateway</strong>
+<ul>
+<li>6,000 requests → 1 API Gateway server</li>
+<li>Fluxor FastHTTP can handle 10,000+ req/s</li>
+<li>✅ <strong>Within capacity</strong></li>
+</ul></li>
+<li><strong>API Gateway → Redis (Simple Reads)</strong>
+<ul>
+<li>2,880 simple read requests handled directly by API Gateway</li>
+<li>API Gateway reads from Redis cache</li>
+<li>Each request: &lt; 5ms latency</li>
+<li>API Gateway capacity: 8,000+ direct Redis reads/second</li>
+<li>✅ <strong>Within capacity</strong> (36% utilization)</li>
+</ul></li>
+<li><strong>API Gateway → Backend Services (Complex Reads)</strong>
+<ul>
+<li>1,920 complex read requests → 2 Backend Services</li>
+<li>960 requests per service</li>
+<li>Each service: 3,000 req/s capacity</li>
+<li>✅ <strong>Within capacity</strong> (32% utilization)</li>
+</ul></li>
+<li><strong>API Gateway → Spring Boot Services (Write)</strong>
+<ul>
+<li>1,200 write requests → 2 Spring Boot Services</li>
+<li>600 requests per service</li>
+<li>Each service: 1,000 req/s capacity</li>
+<li>✅ <strong>Within capacity</strong> (60% utilization)</li>
+</ul></li>
+</ol>
+<h3 id="database-connection-planning">Database Connection Planning</h3>
+<p><strong>Total Database Connections Available</strong>: 900 (3 servers
+× 300 connections)</p>
+<p><strong>Connection Allocation</strong>:</p>
+<ol type="1">
+<li><strong>API Gateway to Redis</strong>:
+<ul>
+<li>Direct Redis connections for simple reads</li>
+<li>Connection pool: 50-100 connections</li>
+<li><strong>Note</strong>: Redis connections don’t count toward DB
+limit</li>
+</ul></li>
+<li><strong>Backend Services to Replicas</strong> (Complex Reads Only):
+<ul>
+<li>Backend Service 1 → Replica 1: 80 connections (reduced from
+100)</li>
+<li>Backend Service 2 → Replica 2: 80 connections (reduced from
+100)</li>
+<li><strong>Subtotal</strong>: 160 connections (reduced due to fewer
+complex requests)</li>
+</ul></li>
+<li><strong>Spring Boot Services to Primary</strong>:
+<ul>
+<li>Spring Boot Service 1 → Primary: 150 connections</li>
+<li>Spring Boot Service 2 → Primary: 150 connections</li>
+<li><strong>Subtotal</strong>: 300 connections</li>
+</ul></li>
+<li><strong>Reserve for Admin/Background Jobs</strong>:
+<ul>
+<li>Primary: 50 connections</li>
+<li>Replicas: 50 connections each</li>
+<li><strong>Subtotal</strong>: 150 connections</li>
+</ul></li>
+<li><strong>Connection Pool Overhead</strong>:
+<ul>
+<li>Each service maintains connection pools</li>
+<li><strong>Estimated</strong>: 240 connections (reduced due to fewer
+Backend Service connections)</li>
+</ul></li>
+</ol>
+<p><strong>Total Used</strong>: ~850 connections ✅ <strong>Within
+limit</strong> (94% utilization, 50 connections buffer)</p>
+<h3 id="read-heavy-strategy-when-to-use-which-approach">Read-Heavy
+Strategy: When to Use Which Approach</h3>
+<p><strong>Hybrid Architecture Decision Matrix</strong>:</p>
+<table>
+<colgroup>
+<col style="width: 26%" />
+<col style="width: 14%" />
+<col style="width: 16%" />
+<col style="width: 18%" />
+<col style="width: 24%" />
+</colgroup>
+<thead>
+<tr>
+<th>Request Type</th>
+<th>Route</th>
+<th>Reason</th>
+<th>Latency</th>
+<th>Throughput</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Simple Product by ID</strong></td>
+<td>API Gateway → Redis</td>
+<td>Single key lookup, no business logic</td>
+<td>&lt; 5ms</td>
+<td>8,000+ req/s</td>
+</tr>
+<tr>
+<td><strong>Home Page Content</strong></td>
+<td>API Gateway → Redis</td>
+<td>Pre-cached hot products, featured items</td>
+<td>&lt; 5ms</td>
+<td>8,000+ req/s</td>
+</tr>
+<tr>
+<td><strong>Static/Semi-Static</strong></td>
+<td>API Gateway → Redis</td>
+<td>Categories, banners, configs</td>
+<td>&lt; 5ms</td>
+<td>8,000+ req/s</td>
+</tr>
+<tr>
+<td><strong>Product Search</strong></td>
+<td>API Gateway → Backend Service</td>
+<td>Multiple filters, ranking logic</td>
+<td>&lt; 20ms</td>
+<td>3,000 req/s</td>
+</tr>
+<tr>
+<td><strong>Product Listing</strong></td>
+<td>API Gateway → Backend Service</td>
+<td>Pagination, sorting, aggregation</td>
+<td>&lt; 20ms</td>
+<td>3,000 req/s</td>
+</tr>
+<tr>
+<td><strong>Recommendations</strong></td>
+<td>API Gateway → Backend Service</td>
+<td>Complex algorithms, multi-source data</td>
+<td>&lt; 20ms</td>
+<td>3,000 req/s</td>
+</tr>
+<tr>
+<td><strong>Related Products</strong></td>
+<td>API Gateway → Backend Service</td>
+<td>Business rules, cross-references</td>
+<td>&lt; 20ms</td>
+<td>3,000 req/s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Decision Criteria</strong>:</p>
+<ol type="1">
+<li><strong>Use API Gateway Direct (Simple Reads)</strong> when:
+<ul>
+<li>✅ Single key/value lookup (product by ID)</li>
+<li>✅ No business logic required</li>
+<li>✅ Data is pre-cached in Redis</li>
+<li>✅ High-frequency, low-latency requirements</li>
+<li>✅ Static or semi-static content</li>
+<li>✅ Home page, featured content</li>
+</ul></li>
+<li><strong>Use Backend Service (Complex Reads)</strong> when:
+<ul>
+<li>✅ Multiple filters or search criteria</li>
+<li>✅ Business logic required (ranking, recommendations)</li>
+<li>✅ Data aggregation from multiple sources</li>
+<li>✅ Pagination, sorting, or complex queries</li>
+<li>✅ Cache key generation is complex</li>
+<li>✅ Response transformation needed</li>
+</ul></li>
+</ol>
+<p><strong>Benefits of Hybrid Approach</strong>:</p>
+<ul>
+<li>✅ <strong>Optimized Latency</strong>: Simple reads bypass backend
+services (&lt; 5ms vs &lt; 20ms)</li>
+<li>✅ <strong>Reduced Load</strong>: 60% of reads handled directly by
+API Gateway</li>
+<li>✅ <strong>Better Scalability</strong>: Backend services focus on
+complex operations</li>
+<li>✅ <strong>Cost Efficiency</strong>: Fewer backend service instances
+needed</li>
+<li>✅ <strong>Simplified Architecture</strong>: API Gateway handles
+common cases directly</li>
+</ul>
+<p><strong>Cache Strategy</strong>:</p>
+<ul>
+<li><strong>Simple Reads</strong>: Cache keys are straightforward (e.g.,
+<code>product:123</code>, <code>home:hot-products</code>)</li>
+<li><strong>Complex Reads</strong>: Cache keys include query parameters
+(e.g., <code>search:electronics:100:rating:page1</code>)</li>
+<li><strong>Cache Warming</strong>: Pre-load hot products, featured
+items in Redis</li>
+<li><strong>Cache Invalidation</strong>: Immediate on product updates
+(API Gateway and Backend Services)</li>
+</ul>
+<h3 id="cache-performance">Cache Performance</h3>
+<p><strong>Redis Capacity</strong>: - Product cache: ~100,000 products -
+Search result cache: ~50,000 query results - Memory usage: ~2.5GB
+(assuming 20KB per product, 10KB per search result) - Cache hit rate
+target: - Simple reads (API Gateway): 98%+ (high frequency, predictable
+keys) - Complex reads (Backend Services): 90%+ (varied queries) - Cache
+miss penalty: - Simple reads: Route to Backend Service or return 404 -
+Complex reads: +40ms (DB query)</p>
+<p><strong>Cache Strategy Details</strong>: - <strong>TTL</strong>: -
+Simple product data: 5 minutes - Search results: 2 minutes (more
+dynamic) - Home page content: 1 minute (frequently updated) -
+<strong>Cache Warming</strong>: - Pre-load top 1,000 products (simple
+reads) - Pre-load top 100 search queries (complex reads) -
+<strong>Invalidation</strong>: - Immediate on product update/delete -
+Pattern-based invalidation for related queries - <strong>Cache Key
+Design</strong>: - Simple: <code>product:{id}</code>,
+<code>home:hot-products</code>, <code>category:{id}</code> - Complex:
+<code>search:{filters}:{page}:{sort}</code>,
+<code>recommend:{product_id}</code></p>
+<h2 id="data-consistency-mechanisms">Data Consistency Mechanisms</h2>
+<h3 id="database-level-consistency">1. Database-Level Consistency</h3>
+<p><strong>PostgreSQL ACID Transactions</strong>:</p>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode sql"><code class="sourceCode sql"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="cf">BEGIN</span>;</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="kw">SELECT</span> stock <span class="kw">FROM</span> products <span class="kw">WHERE</span> <span class="kw">id</span> <span class="op">=</span> <span class="dv">123</span> <span class="cf">FOR</span> <span class="kw">UPDATE</span>;</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="co">-- Check if stock &gt; 0</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="kw">UPDATE</span> products <span class="kw">SET</span> stock <span class="op">=</span> stock <span class="op">-</span> <span class="dv">1</span> <span class="kw">WHERE</span> <span class="kw">id</span> <span class="op">=</span> <span class="dv">123</span>;</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="kw">INSERT</span> <span class="kw">INTO</span> orders (product_id, user_id, quantity) <span class="kw">VALUES</span> (<span class="dv">123</span>, <span class="dv">456</span>, <span class="dv">1</span>);</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="kw">COMMIT</span>;</span></div></div>
+<p><strong>Isolation Level</strong>: <code>READ COMMITTED</code>
+(default) or <code>REPEATABLE READ</code> for critical operations</p>
+<p><strong>Benefits</strong>: - Prevents lost updates - Ensures
+atomicity - Database-level locking</p>
+<h3 id="optimistic-locking">2. Optimistic Locking</h3>
+<p><strong>Version Field Pattern</strong>:</p>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode sql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">CREATE</span> <span class="kw">TABLE</span> products (</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">id</span> SERIAL <span class="kw">PRIMARY</span> <span class="kw">KEY</span>,</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    name <span class="dt">VARCHAR</span>(<span class="dv">255</span>),</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    stock <span class="dt">INTEGER</span>,</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    version <span class="dt">INTEGER</span> <span class="kw">DEFAULT</span> <span class="dv">0</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>);</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="co">-- Update with version check</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="kw">UPDATE</span> products </span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="kw">SET</span> stock <span class="op">=</span> stock <span class="op">-</span> <span class="dv">1</span>, version <span class="op">=</span> version <span class="op">+</span> <span class="dv">1</span> </span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="kw">WHERE</span> <span class="kw">id</span> <span class="op">=</span> <span class="dv">123</span> <span class="kw">AND</span> version <span class="op">=</span> <span class="ch">:expected_version</span>;</span></div></div>
+<p><strong>Retry Logic</strong>: - If version mismatch → retry up to 3
+times - Exponential backoff between retries</p>
+<h3 id="distributed-locking-redis">3. Distributed Locking (Redis)</h3>
+<p><strong>Prevent Concurrent Purchases</strong>:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co">// Acquire lock with TTL</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>lockKey <span class="op">:=</span> <span class="st">&quot;lock:product:123&quot;</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>lockTTL <span class="op">:=</span> <span class="dv">5</span> <span class="op">*</span> time<span class="op">.</span>Second</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>acquired <span class="op">:=</span> redis<span class="op">.</span>SetNX<span class="op">(</span>lockKey<span class="op">,</span> requestID<span class="op">,</span> lockTTL<span class="op">)</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> <span class="op">!</span>acquired <span class="op">{</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="dt">error</span><span class="op">(</span><span class="st">&quot;Product is being purchased, please retry&quot;</span><span class="op">)</span></span>
+<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a><span class="cf">defer</span> redis<span class="op">.</span>Del<span class="op">(</span>lockKey<span class="op">)</span></span>
+<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a><span class="co">// Proceed with purchase</span></span></div></div>
+<p><strong>Lock Characteristics</strong>: - TTL: 5 seconds (prevents
+deadlocks) - Unique request ID (prevents accidental release) - Automatic
+release on TTL expiry</p>
+<h3 id="cache-synchronization">4. Cache Synchronization</h3>
+<p><strong>Write-Through Pattern</strong>: 1. Write to database
+(transaction) 2. On success → update Redis cache 3. On failure →
+invalidate cache (force refresh)</p>
+<p><strong>Cache Invalidation Strategy</strong>: -
+<strong>Immediate</strong>: On product update/delete -
+<strong>TTL-based</strong>: Automatic expiry (5 minutes) -
+<strong>Event-driven</strong>: Publish cache invalidation events</p>
+<h3 id="message-queue-for-order-processing">5. Message Queue for Order
+Processing</h3>
+<p><strong>Async Processing</strong>: 1. API immediately returns success
+(order queued) 2. Background worker processes order 3. Updates inventory
+asynchronously 4. Sends confirmation email</p>
+<p><strong>Benefits</strong>: - Faster API response (&lt; 50ms) - Better
+error handling (retry mechanism) - Decoupled processing</p>
+<p><strong>Trade-off</strong>: - Eventual consistency (inventory updated
+within seconds) - Requires idempotency checks</p>
+<h2 id="scalability-strategies">Scalability Strategies</h2>
+<h3 id="horizontal-scaling">Horizontal Scaling</h3>
+<p><strong>Current Architecture</strong> (6 servers): - 1 Load Balancer
+- 1 API Gateway - 2 Backend Services - 2 Spring Boot Services - 3
+Database Servers</p>
+<p><strong>Scaling Path</strong>:</p>
+<ol type="1">
+<li><strong>Phase 1: Scale Application Servers</strong>
+<ul>
+<li>Add more Backend Services (read-heavy)</li>
+<li>Add more Spring Boot Services (write-heavy)</li>
+<li>Keep database servers constant</li>
+<li><strong>Limit</strong>: Database connection capacity</li>
+</ul></li>
+<li><strong>Phase 2: Database Read Scaling</strong>
+<ul>
+<li>Add more read replicas</li>
+<li>Distribute read load</li>
+<li><strong>Limit</strong>: Replication lag</li>
+</ul></li>
+<li><strong>Phase 3: Database Write Scaling</strong>
+<ul>
+<li>Implement database sharding</li>
+<li>Partition by product category or region</li>
+<li><strong>Complexity</strong>: Cross-shard queries</li>
+</ul></li>
+<li><strong>Phase 4: Cache Scaling</strong>
+<ul>
+<li>Redis Cluster mode</li>
+<li>Distributed caching</li>
+<li><strong>Benefit</strong>: Linear scaling</li>
+</ul></li>
+</ol>
+<h3 id="vertical-scaling">Vertical Scaling</h3>
+<p><strong>Server Upgrades</strong>: - Increase CPU cores (better
+concurrency) - Increase RAM (larger cache, more connections) - SSD
+storage (faster database I/O)</p>
+<p><strong>Database Optimization</strong>: - Connection pooling tuning -
+Query optimization and indexing - Partitioning large tables</p>
+<h3 id="caching-strategy-evolution">Caching Strategy Evolution</h3>
+<p><strong>Current</strong>: Single Redis instance
+<strong>Future</strong>: Redis Cluster - Shard cache by product ID -
+Replication for high availability - Automatic failover</p>
+<h3 id="database-sharding-strategy">Database Sharding Strategy</h3>
+<p><strong>Shard Key</strong>: Product Category or Geographic Region</p>
+<p><strong>Example</strong>: - Shard 1: Electronics (products 1-10000) -
+Shard 2: Clothing (products 10001-20000) - Shard 3: Books (products
+20001-30000)</p>
+<p><strong>Challenges</strong>: - Cross-shard queries (product search) -
+Transaction consistency across shards - Rebalancing when adding
+shards</p>
+<h2 id="high-availability-design">High Availability Design</h2>
+<h3 id="no-single-point-of-failure">No Single Point of Failure</h3>
+<p><strong>Component Redundancy</strong>:</p>
+<ol type="1">
+<li><strong>Load Balancer</strong>
+<ul>
+<li>Primary + Standby with keepalived</li>
+<li>Automatic failover (&lt; 5 seconds)</li>
+<li>Health checks every 2 seconds</li>
+</ul></li>
+<li><strong>API Gateway</strong>
+<ul>
+<li>Multiple instances behind load balancer</li>
+<li>Stateless design (no shared state)</li>
+<li>Health check endpoint: <code>/health</code></li>
+</ul></li>
+<li><strong>Backend Services</strong>
+<ul>
+<li>2+ instances (already have 2)</li>
+<li>Load balanced by API Gateway</li>
+<li>Graceful shutdown (drain connections)</li>
+</ul></li>
+<li><strong>Spring Boot Services</strong>
+<ul>
+<li>2+ instances (already have 2)</li>
+<li>Load balanced by API Gateway</li>
+<li>Circuit breakers for downstream failures</li>
+</ul></li>
+<li><strong>Redis Cache</strong>
+<ul>
+<li>Redis Sentinel for high availability</li>
+<li>Automatic failover to replica</li>
+<li>Data replication (async)</li>
+</ul></li>
+<li><strong>Database Servers</strong>
+<ul>
+<li>Primary + 2 Replicas (already have)</li>
+<li>Streaming replication (synchronous for critical data)</li>
+<li>Automatic failover with PostgreSQL Patroni or similar</li>
+</ul></li>
+</ol>
+<h3 id="circuit-breaker-pattern">Circuit Breaker Pattern</h3>
+<p><strong>Implementation</strong>:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode go"><code class="sourceCode go"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co">// In API Gateway</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> springBootService<span class="op">.</span>CircuitBreaker<span class="op">.</span>IsOpen<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="dt">error</span><span class="op">(</span><span class="st">&quot;Service temporarily unavailable&quot;</span><span class="op">)</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="co">// In Spring Boot Service</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> database<span class="op">.</span>CircuitBreaker<span class="op">.</span>IsOpen<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>    <span class="co">// Return cached data or error</span></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> getCachedData<span class="op">()</span> or <span class="dt">error</span><span class="op">(</span><span class="st">&quot;Database unavailable&quot;</span><span class="op">)</span></span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></div></div>
+<p><strong>States</strong>: - <strong>Closed</strong>: Normal operation
+- <strong>Open</strong>: Failing, reject requests immediately -
+<strong>Half-Open</strong>: Testing if service recovered</p>
+<h3 id="health-checks">Health Checks</h3>
+<p><strong>Endpoints</strong>: - <code>/health</code>: Basic health
+check - <code>/health/ready</code>: Readiness probe (dependencies OK) -
+<code>/health/live</code>: Liveness probe (process alive)</p>
+<p><strong>Checks</strong>: - Database connectivity - Redis connectivity
+- Message queue connectivity - Disk space - Memory usage</p>
+<h3 id="graceful-degradation">Graceful Degradation</h3>
+<p><strong>Scenarios</strong>:</p>
+<ol type="1">
+<li><strong>Database Replica Down</strong>:
+<ul>
+<li>Backend Service falls back to primary database</li>
+<li>Increased load on primary (acceptable for reads)</li>
+</ul></li>
+<li><strong>Redis Down</strong>:
+<ul>
+<li>Backend Services read directly from database</li>
+<li>Increased latency but service continues</li>
+</ul></li>
+<li><strong>Spring Boot Service Down</strong>:
+<ul>
+<li>API Gateway returns 503 (Service Unavailable)</li>
+<li>Users see “Please try again later”</li>
+<li>Automatic retry with exponential backoff</li>
+</ul></li>
+<li><strong>Database Primary Down</strong>:
+<ul>
+<li>Automatic failover to replica (promoted to primary)</li>
+<li>Brief downtime during failover (&lt; 30 seconds)</li>
+<li>Read operations continue immediately</li>
+</ul></li>
+</ol>
+<h2 id="performance-optimization">Performance Optimization</h2>
+<h3 id="latency-optimization">Latency Optimization</h3>
+<ol type="1">
+<li><strong>API Gateway</strong>:
+<ul>
+<li>FastHTTP (Go): &lt; 1ms overhead</li>
+<li>Minimal middleware</li>
+<li>Connection pooling to backend services</li>
+</ul></li>
+<li><strong>Cache Strategy</strong>:
+<ul>
+<li>95%+ cache hit rate target</li>
+<li>Cache warming for hot products</li>
+<li>Prefetching related products</li>
+</ul></li>
+<li><strong>Database Queries</strong>:
+<ul>
+<li>Indexed queries (&lt; 10ms)</li>
+<li>Connection pooling (reuse connections)</li>
+<li>Query result caching in application</li>
+</ul></li>
+<li><strong>Network Optimization</strong>:
+<ul>
+<li>Keep-alive connections</li>
+<li>HTTP/2 for multiplexing</li>
+<li>Compression (gzip) for responses</li>
+</ul></li>
+</ol>
+<h3 id="throughput-optimization">Throughput Optimization</h3>
+<ol type="1">
+<li><strong>Async Processing</strong>:
+<ul>
+<li>Non-critical operations (emails, analytics) → message queue</li>
+<li>Immediate API response</li>
+<li>Background workers process queue</li>
+</ul></li>
+<li><strong>Batch Operations</strong>:
+<ul>
+<li>Batch inventory updates</li>
+<li>Batch cache updates</li>
+<li>Reduce database round trips</li>
+</ul></li>
+<li><strong>Connection Pooling</strong>:
+<ul>
+<li>Reuse database connections</li>
+<li>Optimal pool size (avoid connection exhaustion)</li>
+<li>Connection timeout handling</li>
+</ul></li>
+</ol>
+<h2 id="monitoring-and-observability">Monitoring and Observability</h2>
+<h3 id="key-metrics">Key Metrics</h3>
+<ol type="1">
+<li><strong>API Gateway</strong>:
+<ul>
+<li>Request rate (req/s)</li>
+<li>Latency (p50, p95, p99)</li>
+<li>Error rate (4xx, 5xx)</li>
+<li>Backpressure rejections</li>
+</ul></li>
+<li><strong>Backend Services</strong>:
+<ul>
+<li>Cache hit rate</li>
+<li>Database query latency</li>
+<li>Request throughput</li>
+</ul></li>
+<li><strong>Spring Boot Services</strong>:
+<ul>
+<li>Purchase success rate</li>
+<li>Transaction latency</li>
+<li>Database connection pool usage</li>
+<li>Message queue processing rate</li>
+</ul></li>
+<li><strong>Database</strong>:
+<ul>
+<li>Connection count</li>
+<li>Query latency</li>
+<li>Replication lag</li>
+<li>Lock wait time</li>
+</ul></li>
+<li><strong>Redis</strong>:
+<ul>
+<li>Memory usage</li>
+<li>Hit rate</li>
+<li>Eviction rate</li>
+<li>Connection count</li>
+</ul></li>
+</ol>
+<h3 id="logging-strategy">Logging Strategy</h3>
+<ul>
+<li><strong>Structured Logging</strong>: JSON format</li>
+<li><strong>Request Tracing</strong>: Correlation IDs across
+services</li>
+<li><strong>Log Aggregation</strong>: Centralized logging (ELK stack or
+similar)</li>
+<li><strong>Log Levels</strong>: ERROR, WARN, INFO, DEBUG</li>
+</ul>
+<h3 id="alerting">Alerting</h3>
+<p><strong>Critical Alerts</strong>: - Database connection exhaustion
+(&gt; 80% of limit) - High error rate (&gt; 5%) - High latency (p95 &gt;
+500ms) - Cache hit rate drop (&lt; 90%) - Service downtime</p>
+<h2 id="security-considerations">Security Considerations</h2>
+<ol type="1">
+<li><strong>Authentication</strong>: JWT tokens validated at API
+Gateway</li>
+<li><strong>Authorization</strong>: Role-based access control
+(RBAC)</li>
+<li><strong>Input Validation</strong>: All inputs validated at API
+Gateway</li>
+<li><strong>SQL Injection Prevention</strong>: Parameterized
+queries</li>
+<li><strong>Rate Limiting</strong>: Per-user and per-IP limits</li>
+<li><strong>HTTPS</strong>: TLS/SSL encryption</li>
+<li><strong>Secrets Management</strong>: Environment variables or secret
+management service</li>
+</ol>
+<h2 id="conclusion">Conclusion</h2>
+<p>This architecture design meets all specified requirements:</p>
+<p>✅ <strong>Data Consistency</strong>: Multiple layers of protection
+(transactions, locking, versioning) ✅ <strong>Real-time
+Feedback</strong>: Low latency (&lt; 200ms for purchases, &lt; 10ms for
+reads) ✅ <strong>Capacity</strong>: Handles 6,000 concurrent requests
+within 6 servers ✅ <strong>High Availability</strong>: No single point
+of failure with redundancy ✅ <strong>Scalability</strong>: Clear path
+for horizontal and vertical scaling</p>
+<p>The hybrid approach (Fluxor + Spring Boot) leverages the strengths of
+both technologies: - <strong>Fluxor</strong>: High-performance API
+Gateway and read services - <strong>Spring Boot</strong>: Mature
+ecosystem for complex business logic</p>
+<p>This architecture provides a solid foundation for an e-commerce
+system that can grow with business needs while maintaining performance
+and reliability.</p>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    mermaid.initialize({ 
+      startOnLoad: true,
+      theme: "default",
+      securityLevel: "loose",
+      flowchart: {
+        useMaxWidth: true,
+        htmlLabels: true
+      }
+    });
+    
+    // Wait for Mermaid to render, then adjust for print
+    setTimeout(function() {
+      const diagrams = document.querySelectorAll(".mermaid");
+      diagrams.forEach(function(diagram) {
+        const svg = diagram.querySelector("svg");
+        if (svg) {
+          svg.style.maxWidth = "100%";
+          svg.style.height = "auto";
+        }
+      });
+    }, 1000);
+  });
+</script>
+</body>
+</html>
