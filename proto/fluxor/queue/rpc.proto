@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package fluxor.queue;
+
+option go_package = "github.com/fluxorio/fluxor/proto/fluxor/queue";
+
+// QueueRPC service provides RPC operations for queue-based cache operations
+service QueueRPC {
+  // GetCache retrieves cached data by key
+  rpc GetCache(GetCacheRequest) returns (GetCacheResponse);
+}
+
+// GetCacheRequest represents a cache lookup request
+message GetCacheRequest {
+  // CacheKey is the cache key to retrieve
+  string cache_key = 1;
+  
+  // Optional additional request data (encoded as JSON bytes)
+  map<string, string> data = 2;
+}
+
+// GetCacheResponse represents a cache lookup response
+message GetCacheResponse {
+  // Success indicates if the request was successful
+  bool success = 1;
+  
+  // Data contains the response data (from cache)
+  bytes data = 2;
+  
+  // Error message if request failed
+  string error = 3;
+}
+

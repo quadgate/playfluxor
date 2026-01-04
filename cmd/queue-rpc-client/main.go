@@ -1,8 +1,13 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/cache"
@@ -39,15 +44,59 @@ func (v *QueueRPCClientVerticle) Start(ctx core.FluxorContext) error {
 
 	// Setup RabbitMQ connection
 	queueConfig := queue.DefaultConfig()
-	queueConfig.Host = getEnv("RABBITMQ_HOST", "localhost")
-	queueConfig.Port = 5672
-	queueConfig.Username = getEnv("RABBITMQ_USER", "guest")
-	queueConfig.Password = getEnv("RABBITMQ_PASS", "guest")
+	
+	// Support connection URL (e.g., amqp://user:pass@host:port/vhost)
+	if url := getEnv("RABBITMQ_URL", ""); url != "" {
+		queueConfig.URL = url
+		logger.Info(fmt.Sprintf("Using RabbitMQ URL: %s", maskURL(url)))
+	} else {
+		// Use individual configuration options
+		queueConfig.Host = getEnv("RABBITMQ_HOST", "localhost")
+		if portStr := getEnv("RABBITMQ_PORT", ""); portStr != "" {
+			if port, err := strconv.Atoi(portStr); err == nil && port > 0 {
+				queueConfig.Port = port
+			} else {
+				queueConfig.Port = 5672
+			}
+		} else {
+			queueConfig.Port = 5672
+		}
+		queueConfig.Username = getEnv("RABBITMQ_USER", "guest")
+		queueConfig.Password = getEnv("RABBITMQ_PASS", "guest")
+		queueConfig.VHost = getEnv("RABBITMQ_VHOST", "/")
+		
+		// Connection timeout
+		if timeoutStr := getEnv("RABBITMQ_TIMEOUT", ""); timeoutStr != "" {
+			if timeout, err := time.ParseDuration(timeoutStr); err == nil {
+				queueConfig.ConnectionTimeout = timeout
+			}
+		}
+		
+		logger.Info(fmt.Sprintf("Connecting to RabbitMQ at %s:%d (vhost: %s, user: %s)", 
+			queueConfig.Host, queueConfig.Port, queueConfig.VHost, queueConfig.Username))
+	}
+	
+	// TLS configuration
+	if tlsEnabled := getEnv("RABBITMQ_TLS", ""); tlsEnabled == "true" || tlsEnabled == "1" {
+		queueConfig.TLS = &queue.TLSConfig{
+			Enabled:            true,
+			InsecureSkipVerify: getEnv("RABBITMQ_TLS_INSECURE", "false") == "true",
+		}
+		logger.Info("TLS enabled for RabbitMQ connection")
+	}
 
 	v.queueComp = queue.NewQueueComponent(queueConfig)
 	if err := v.queueComp.Start(ctx); err != nil {
 		return fmt.Errorf("failed to start queue component: %w", err)
 	}
+
+	// Test connection
+	testCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := v.queueComp.Ping(testCtx); err != nil {
+		return fmt.Errorf("failed to connect to RabbitMQ: %w", err)
+	}
+	logger.Info("✅ Successfully connected to RabbitMQ")
 
 	// Create RPC client
 	conn := v.queueComp.Connection()
@@ -127,6 +176,11 @@ func main() {
 	logger := core.NewDefaultLogger()
 	logger.Info("Starting Queue RPC Client...")
 
+	// Load .env.local file if it exists
+	if err := loadEnvLocal(); err != nil {
+		logger.Info(fmt.Sprintf("Note: Could not load .env.local: %v (using environment variables or defaults)", err))
+	}
+
 	// Create runtime
 	app, err := entrypoint.NewMainVerticle("")
 	if err != nil {
@@ -158,5 +212,122 @@ func getEnv(key, defaultValue string) string {
 		return value
 	}
 	return defaultValue
+}
+
+// maskURL masks sensitive information in RabbitMQ URL for logging
+func maskURL(url string) string {
+	// Simple masking: replace password with ***
+	// Format: amqp://user:pass@host:port/vhost
+	if idx := strings.Index(url, "@"); idx > 0 {
+		parts := strings.Split(url[:idx], "://")
+		if len(parts) == 2 {
+			userPass := parts[1]
+			if colonIdx := strings.Index(userPass, ":"); colonIdx > 0 {
+				user := userPass[:colonIdx]
+				return fmt.Sprintf("%s://%s:***@%s", parts[0], user, url[idx+1:])
+			}
+		}
+	}
+	return url
+}
+
+// findProjectRoot finds the project root by looking for go.mod file
+func findProjectRoot() (string, error) {
+	// Start from current working directory
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("failed to get working directory: %w", err)
+	}
+
+	dir := wd
+	for {
+		// Check if go.mod exists in current directory
+		goModPath := filepath.Join(dir, "go.mod")
+		if _, err := os.Stat(goModPath); err == nil {
+			return dir, nil
+		}
+
+		// Move to parent directory
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			// Reached filesystem root
+			break
+		}
+		dir = parent
+	}
+
+	// If go.mod not found, try from executable directory
+	execDir := filepath.Dir(os.Args[0])
+	if !filepath.IsAbs(execDir) {
+		execDir, _ = filepath.Abs(execDir)
+	}
+	
+	dir = execDir
+	for {
+		goModPath := filepath.Join(dir, "go.mod")
+		if _, err := os.Stat(goModPath); err == nil {
+			return dir, nil
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+
+	// Fallback to current working directory
+	return wd, nil
+}
+
+// loadEnvLocal loads environment variables from .env.local file in the project root
+func loadEnvLocal() error {
+	// Find project root
+	rootDir, err := findProjectRoot()
+	if err != nil {
+		return fmt.Errorf("failed to find project root: %w", err)
+	}
+
+	// Look for .env.local in project root
+	envPath := filepath.Join(rootDir, ".env.local")
+	envFile, err := os.Open(envPath)
+	if err != nil {
+		return fmt.Errorf(".env.local file not found at %s: %w", envPath, err)
+	}
+	defer envFile.Close()
+
+	scanner := bufio.NewScanner(envFile)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		
+		// Skip empty lines and comments
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		// Parse KEY=VALUE format
+		parts := strings.SplitN(line, "=", 2)
+		if len(parts) == 2 {
+			key := strings.TrimSpace(parts[0])
+			value := strings.TrimSpace(parts[1])
+			
+			// Remove quotes if present
+			if len(value) >= 2 && ((value[0] == '"' && value[len(value)-1] == '"') || 
+				(value[0] == '\'' && value[len(value)-1] == '\'')) {
+				value = value[1 : len(value)-1]
+			}
+			
+			// Only set if not already in environment
+			if os.Getenv(key) == "" {
+				os.Setenv(key, value)
+			}
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("error reading .env.local: %w", err)
+	}
+
+	return nil
 }
 

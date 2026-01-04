@@ -23,6 +23,9 @@ type GoCMD interface {
 	// DeploymentCount returns the number of deployed verticles
 	DeploymentCount() int
 
+	// GetDeploymentState returns the state of a deployment
+	GetDeploymentState(deploymentID string) (DeploymentState, error)
+
 	// Close closes the GoCMD instance
 	Close() error
 
@@ -194,6 +197,23 @@ func (g *gocmd) DeploymentCount() int {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 	return len(g.deployments)
+}
+
+// GetDeploymentState returns the state of a deployment
+func (g *gocmd) GetDeploymentState(deploymentID string) (DeploymentState, error) {
+	if deploymentID == "" {
+		return StatePending, &EventBusError{Code: "INVALID_DEPLOYMENT_ID", Message: "deployment ID cannot be empty"}
+	}
+
+	g.mu.RLock()
+	dep, exists := g.deployments[DeploymentID(deploymentID)]
+	g.mu.RUnlock()
+
+	if !exists {
+		return StatePending, &EventBusError{Code: "DEPLOYMENT_NOT_FOUND", Message: "Deployment not found: " + deploymentID}
+	}
+
+	return dep.State(), nil
 }
 
 // Close gracefully shuts down the GoCMD instance.

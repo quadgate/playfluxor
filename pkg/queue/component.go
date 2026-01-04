@@ -37,13 +37,23 @@ func (c *QueueComponent) doStart(ctx core.FluxorContext) error {
 		return &core.EventBusError{Code: "INVALID_INPUT", Message: "FluxorContext cannot be nil"}
 	}
 
+	logger := core.NewDefaultLogger()
+	logger.Info(fmt.Sprintf("QueueComponent.doStart: Creating connection to %s:%d", c.config.Host, c.config.Port))
+
 	// Create connection (NewConnection also validates config)
 	conn, err := NewConnection(c.config)
 	if err != nil {
-		return err
+		logger.Error(fmt.Sprintf("QueueComponent.doStart: NewConnection failed: %v", err))
+		return fmt.Errorf("failed to create RabbitMQ connection: %w", err)
+	}
+	if conn == nil {
+		logger.Error("QueueComponent.doStart: NewConnection returned nil connection without error")
+		return &core.EventBusError{Code: "CONNECTION_FAILED", Message: "NewConnection returned nil connection without error"}
 	}
 
+	logger.Info("QueueComponent.doStart: Connection created successfully, setting connection field")
 	c.connection = conn
+	logger.Info("QueueComponent.doStart: Connection field set, component ready")
 
 	// Notify via EventBus (Premium Pattern integration)
 	eventBus := c.EventBus()

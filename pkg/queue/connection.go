@@ -117,22 +117,40 @@ func NewConnection(config Config) (*Connection, error) {
 	defer cancel()
 
 	logger.Info("Connecting to RabbitMQ", "host", config.Host, "port", config.Port, "vhost", config.VHost)
-	conn, err := amqp.DialConfig(url, amqpConfig)
+	
+	// Use a channel to handle the blocking DialConfig with timeout
+	type result struct {
+		conn *amqp.Connection
+		err  error
+	}
+	resultCh := make(chan result, 1)
+	
+	// Dial in a goroutine so we can timeout
+	go func() {
+		conn, err := amqp.DialConfig(url, amqpConfig)
+		resultCh <- result{conn: conn, err: err}
+	}()
+	
+	// Wait for either connection or timeout
+	var conn *amqp.Connection
+	var err error
+	select {
+	case <-ctx.Done():
+		logger.Error("RabbitMQ connection timeout", "timeout", config.ConnectionTimeout)
+		return nil, fmt.Errorf("fail-fast: rabbitmq connection timeout: %w", ctx.Err())
+	case res := <-resultCh:
+		conn = res.conn
+		err = res.err
+	}
+	
 	if err != nil {
 		logger.Error("Failed to connect to RabbitMQ", "error", err)
 		return nil, fmt.Errorf("fail-fast: rabbitmq connection failed: %w", err)
 	}
-
-	// Test connection
-	select {
-	case <-ctx.Done():
-		if cerr := conn.Close(); cerr != nil {
-			// Best-effort cleanup
-		}
-		logger.Error("RabbitMQ connection timeout", "timeout", config.ConnectionTimeout)
-		return nil, fmt.Errorf("fail-fast: rabbitmq connection timeout: %w", ctx.Err())
-	default:
-		// Connection successful
+	
+	if conn == nil {
+		logger.Error("Connection is nil after DialConfig")
+		return nil, fmt.Errorf("fail-fast: rabbitmq connection is nil")
 	}
 
 	logger.Info("Successfully connected to RabbitMQ", "host", config.Host, "port", config.Port)

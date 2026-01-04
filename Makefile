@@ -30,15 +30,22 @@ generate-proto:
 		echo "  Or download from: https://grpc.io/docs/protoc-installation/"; \
 		exit 1; \
 	fi
-	@mkdir -p proto/fluxor/common
+	@mkdir -p proto/fluxor/common proto/fluxor/queue
 	@protoc \
 		--go_out=. \
 		--go_opt=paths=source_relative \
 		proto/fluxor/common/*.proto
+	@protoc \
+		--go_out=. \
+		--go_opt=paths=source_relative \
+		--go-grpc_out=. \
+		--go-grpc_opt=paths=source_relative \
+		proto/fluxor/queue/*.proto
 	@echo "Protobuf code generation complete!"
 
 clean-proto:
 	@echo "Cleaning generated protobuf code..."
 	@find proto -name "*.pb.go" -delete
+	@find proto -name "*_grpc.pb.go" -delete
 	@echo "Cleaned protobuf build artifacts"
 
