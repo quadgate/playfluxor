@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>URL Shortener - Dashboard</title>
+    <link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔗 URL Shortener</h1>
+            <p class="subtitle">Create short, memorable links instantly</p>
+        </header>
+
+        <main>
+            <div class="card">
+                <h2>Shorten Your URL</h2>
+                <form id="shortenForm">
+                    <div class="form-group">
+                        <label for="url">Enter URL to shorten:</label>
+                        <input 
+                            type="url" 
+                            id="url" 
+                            name="url" 
+                            placeholder="https://example.com/very/long/url" 
+                            required
+                        >
+                    </div>
+                    <div class="form-group">
+                        <label for="customCode">Custom Code (optional):</label>
+                        <input 
+                            type="text" 
+                            id="customCode" 
+                            name="customCode" 
+                            placeholder="e.g. my-link, product-123, event-2024"
+                            pattern="[a-zA-Z0-9_-]+"
+                            maxlength="50"
+                        >
+                        <small>Only letters, numbers, dashes, and underscores</small>
+                    </div>
+                    <button type="submit" id="submitBtn">
+                        <span class="btn-text">Shorten URL</span>
+                        <span class="btn-loader" style="display: none;">⏳</span>
+                    </button>
+                </form>
+
+                <div id="result" class="result" style="display: none;">
+                    <div class="result-success">
+                        <h3>✅ Success!</h3>
+                        <div class="result-url">
+                            <label>Short URL:</label>
+                            <div class="url-display">
+                                <input type="text" id="shortUrl" readonly>
+                                <button id="copyBtn" class="copy-btn">Copy</button>
+                            </div>
+                        </div>
+                        <div class="result-actions">
+                            <button id="testBtn" class="test-btn">Test Link</button>
+                            <button id="newBtn" class="new-btn">Create Another</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="error" class="error" style="display: none;">
+                    <h3>❌ Error</h3>
+                    <p id="errorMessage"></p>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Recent URLs</h2>
+                <div id="recentUrls" class="recent-urls">
+                    <p class="empty-state">No URLs shortened yet. Create your first one above!</p>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>Built with ❤️ using Fluxor Framework</p>
+        </footer>
+    </div>
+
+    <script src="/dashboard.js"></script>
+</body>
+</html>
+

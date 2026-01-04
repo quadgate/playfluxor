@@ -5,4 +5,4 @@ export PORT=8080
 export DB_PATH=urlshortener.db
 
 # Chạy app
-go run ./cmd/url-shortener
+go run ./examples/url-shortener
