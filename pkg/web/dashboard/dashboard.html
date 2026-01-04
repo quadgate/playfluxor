@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fluxor System Dashboard</title>
+    <link rel="stylesheet" href="/dashboard.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="dashboard-container">
+        <header class="dashboard-header">
+            <h1>Fluxor System Dashboard</h1>
+            <div class="header-controls">
+                <span id="refresh-indicator" class="refresh-indicator">●</span>
+                <span id="last-update" class="last-update">Loading...</span>
+            </div>
+        </header>
+
+        <div class="metrics-grid">
+            <!-- Metrics Cards -->
+            <div class="metric-card" id="queue-card">
+                <div class="metric-label">Queue Length</div>
+                <div class="metric-value" id="queue-value">-</div>
+                <div class="metric-detail" id="queue-detail">-</div>
+            </div>
+
+            <div class="metric-card" id="throughput-card">
+                <div class="metric-label">Throughput</div>
+                <div class="metric-value" id="throughput-value">-</div>
+                <div class="metric-detail" id="throughput-detail">tasks/sec</div>
+            </div>
+
+            <div class="metric-card" id="worker-card">
+                <div class="metric-label">Worker Utilization</div>
+                <div class="metric-value" id="worker-value">-</div>
+                <div class="metric-detail" id="worker-detail">-</div>
+            </div>
+        </div>
+
+        <div class="charts-section">
+            <div class="chart-container">
+                <h2>Throughput Chart (Last 5 minutes)</h2>
+                <canvas id="throughput-chart"></canvas>
+            </div>
+        </div>
+
+        <div class="statistics-section">
+            <h2>Task Statistics</h2>
+            <div class="stats-table">
+                <table id="stats-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Type</th>
+                            <th>Queued</th>
+                            <th>Queue Util %</th>
+                            <th>Throughput</th>
+                            <th>Worker Util %</th>
+                            <th>Completed</th>
+                            <th>Rejected</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stats-body">
+                        <tr>
+                            <td colspan="8" class="no-data">Loading metrics...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script src="/dashboard.js"></script>
+</body>
+</html>
+

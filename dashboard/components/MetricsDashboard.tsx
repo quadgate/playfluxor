@@ -1,49 +1,104 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { Card } from './Card';
-import { MetricPoint } from '../types';
-import { MOCK_METRICS_HISTORY_LENGTH, TARGET_RPS } from '../constants';
+import { MetricPoint, DashboardMetrics } from '../types';
+import { MOCK_METRICS_HISTORY_LENGTH } from '../constants';
 import { Activity, Cpu, Server, Zap } from 'lucide-react';
+
+const API_ENDPOINT = '/api/dashboard/metrics';
+const REFRESH_INTERVAL = 2000; // 2 seconds
 
 export const MetricsDashboard: React.FC = () => {
   const [data, setData] = useState<MetricPoint[]>([]);
   const [currentRps, setCurrentRps] = useState(0);
   const [avgLatency, setAvgLatency] = useState(0);
+  const [activeVerticles, setActiveVerticles] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
 
-  // Simulation loop
+  // Fetch metrics from API
   useEffect(() => {
-    const interval = setInterval(() => {
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      
-      // Simulate slight oscillation around the target
-      const noise = (Math.random() - 0.5) * 15000;
-      const rps = Math.max(0, Math.round(TARGET_RPS + noise));
-      
-      // Latency generally inversely proportional to a degree, but keeps low for Fluxor
-      const latency = Math.max(0.05, (Math.random() * 0.5) + (rps > 110000 ? 1.5 : 0.2)); 
-      
-      // CPU Usage simulation
-      const cpu = Math.min(100, Math.max(10, (rps / 120000) * 80 + (Math.random() * 10)));
-
-      setCurrentRps(rps);
-      setAvgLatency(latency);
-
-      setData(prev => {
-        const newData = [...prev, { time: timeStr, requests: rps, latency, cpu }];
-        if (newData.length > MOCK_METRICS_HISTORY_LENGTH) {
-          return newData.slice(newData.length - MOCK_METRICS_HISTORY_LENGTH);
+    const fetchMetrics = async () => {
+      try {
+        const response = await fetch(API_ENDPOINT);
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
         }
-        return newData;
-      });
+        const metrics: DashboardMetrics = await response.json();
+        
+        // Calculate aggregated metrics
+        let totalThroughput = 0;
+        let totalQueued = 0;
+        let totalWorkerUtil = 0;
+        let workerUtilCount = 0;
+        
+        metrics.executors.forEach(exec => {
+          totalThroughput += exec.throughput;
+          totalQueued += exec.queuedTasks;
+          if (exec.workerUtilization > 0) {
+            totalWorkerUtil += exec.workerUtilization;
+            workerUtilCount++;
+          }
+        });
+        
+        metrics.workerPools.forEach(pool => {
+          totalThroughput += pool.throughput;
+          totalQueued += pool.queuedTasks;
+          if (pool.workerUtilization > 0) {
+            totalWorkerUtil += pool.workerUtilization;
+            workerUtilCount++;
+          }
+        });
+        
+        const avgWorkerUtil = workerUtilCount > 0 ? totalWorkerUtil / workerUtilCount : 0;
+        const rps = Math.round(totalThroughput);
+        
+        // Estimate latency based on throughput (simplified)
+        const latency = Math.max(0.1, totalThroughput > 50000 ? 0.3 : 0.2);
+        
+        setCurrentRps(rps);
+        setAvgLatency(latency);
+        setActiveVerticles(metrics.executors.length + metrics.workerPools.length);
+        setMetrics(metrics);
+        setError(null);
 
-    }, 1000);
+        // Update chart data
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        
+        setData(prev => {
+          const newData = [...prev, { 
+            time: timeStr, 
+            requests: rps, 
+            latency, 
+            cpu: avgWorkerUtil 
+          }];
+          if (newData.length > MOCK_METRICS_HISTORY_LENGTH) {
+            return newData.slice(newData.length - MOCK_METRICS_HISTORY_LENGTH);
+          }
+          return newData;
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch metrics');
+        console.error('Error fetching metrics:', err);
+      }
+    };
 
+    // Initial fetch
+    fetchMetrics();
+    
+    // Set up interval
+    const interval = setInterval(fetchMetrics, REFRESH_INTERVAL);
     return () => clearInterval(interval);
   }, []);
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 text-red-400">
+          Error fetching metrics: {error}
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard 
           icon={<Zap className="w-5 h-5 text-yellow-400" />}
@@ -68,9 +123,9 @@ export const MetricsDashboard: React.FC = () => {
         />
         <StatCard 
           icon={<Server className="w-5 h-5 text-purple-400" />}
-          label="Active Verticles"
-          value="24"
-          subValue="3 per Reactor"
+          label="Active Executors/Pools"
+          value={activeVerticles.toString()}
+          subValue={`${metrics?.executors?.length || 0} executors, ${metrics?.workerPools?.length || 0} pools`}
           trend="stable"
         />
       </div>

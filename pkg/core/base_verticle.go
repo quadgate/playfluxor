@@ -133,3 +133,13 @@ func (bv *BaseVerticle) doStart(ctx FluxorContext) error {
 func (bv *BaseVerticle) doStop(ctx FluxorContext) error {
 	return nil
 }
+
+// ExecuteOn executes a function asynchronously in a goroutine
+// This hides goroutine creation from application code, similar to Vert.x patterns
+// The function runs in its own goroutine and should handle context cancellation
+func (bv *BaseVerticle) ExecuteOn(fn func()) {
+	if fn == nil {
+		return
+	}
+	go fn()
+}

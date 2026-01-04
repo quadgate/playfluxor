@@ -27,3 +27,30 @@ export interface RuntimeNode {
   status: ComponentStatus;
   load: number;
 }
+
+// Backend API Types
+export interface ExecutorMetrics {
+  id: string;
+  queuedTasks: number;
+  queueUtilization: number;
+  throughput: number;
+  workerUtilization: number;
+  completedTasks: number;
+  rejectedTasks: number;
+}
+
+export interface WorkerPoolMetrics {
+  id: string;
+  queuedTasks: number;
+  queueUtilization: number;
+  throughput: number;
+  workerUtilization: number;
+  completedTasks: number;
+  rejectedTasks: number;
+}
+
+export interface DashboardMetrics {
+  executors: ExecutorMetrics[];
+  workerPools: WorkerPoolMetrics[];
+  timestamp: string;
+}
