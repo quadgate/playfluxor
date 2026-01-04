@@ -130,6 +130,6 @@ export function handleSummary(data) {
   
   return {
     'stdout': output,
-    'loadtest/quick_results.json': JSON.stringify(summary, null, 2),
+    'loadtest/results/quick_results.json': JSON.stringify(summary, null, 2),
   };
 }

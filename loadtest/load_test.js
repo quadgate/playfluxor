@@ -219,7 +219,7 @@ export function handleSummary(data) {
   
   return {
     'stdout': textSummary(data, { indent: ' ', enableColors: true }),
-    'loadtest/results.json': JSON.stringify(summary, null, 2),
+    'loadtest/results/results.json': JSON.stringify(summary, null, 2),
   };
 }
 

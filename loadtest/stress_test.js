@@ -90,6 +90,6 @@ export function handleSummary(data) {
   
   return {
     'stdout': output,
-    'loadtest/stress_results.json': JSON.stringify(summary, null, 2),
+    'loadtest/results/stress_results.json': JSON.stringify(summary, null, 2),
   };
 }
