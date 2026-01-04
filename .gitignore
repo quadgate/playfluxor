@@ -117,3 +117,5 @@ main
 example
 *.properties
 *.exe
+# sqlite
+*.db
