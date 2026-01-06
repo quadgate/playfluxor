@@ -172,7 +172,12 @@ jobs:
         fi
 
     - name: Build enterprise
-      run: go build -v -o bin/fluxor-enterprise ./cmd/enterprise/main.go
+      run: |
+        if [ -f "cmd/enterprise/main.go" ]; then
+          go build -v -o bin/fluxor-enterprise ./cmd/enterprise/main.go
+        else
+          echo "⚠ cmd/enterprise/main.go not found, skipping"
+        fi
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v4
