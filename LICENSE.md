@@ -29,7 +29,7 @@ This source code is proprietary and confidential. Unauthorized copying, modifica
 
 ## Licensing Inquiries
 
-For licensing inquiries, please contact:
+For more information, please contact:
 
 **Email**: caokhang91@gmail.com
 
