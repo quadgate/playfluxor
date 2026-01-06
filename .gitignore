@@ -112,9 +112,15 @@ node
 *.seed
 *.pid.lock
 # Binaries
+/bin/enterprise
+/bin/main
+/bin/example
 enterprise
 main
 example
+# But allow cmd/enterprise directory
+!cmd/enterprise/
+!cmd/enterprise/**
 *.properties
 *.exe
 # sqlite

@@ -1,17 +1,3 @@
-// Copyright (c) 2024-2028 Fluxor Framework
-// All rights reserved.
-//
-// This source code is proprietary and confidential.
-// Unauthorized copying, modification, distribution, or use of this software,
-// via any medium is strictly prohibited without the express written permission
-// of Fluxor Framework.
-//
-// This code is provided as an example for demonstration purposes only.
-// Redistribution or sharing of this source code is not permitted.
-//
-// License: Proprietary - All Rights Reserved
-// For licensing inquiries, please contact: caokhang91@gmail.com
-
 package concurrency
 
 import (
@@ -34,6 +20,9 @@ type defaultExecutor struct {
 	cancel    context.CancelFunc
 	closed    int32        // Atomic flag for lock-free closed check
 	logger    simpleLogger // Logger for error messages
+
+	// Shutdown synchronization - prevents race between Submit and channel close
+	shutdownMu sync.RWMutex
 
 	// Metrics (atomic for thread-safety)
 	queuedTasks    int64 // Actual queue length (incremented on submit, decremented on receive)
@@ -147,19 +136,26 @@ func (e *defaultExecutor) worker(id int) {
 
 // Submit implements Executor interface
 // Hides channel send operations and select statements
-// Optimized: Uses atomic for closed check (lock-free hot path)
+// Thread-safe: Uses RWMutex to prevent race with Shutdown
 func (e *defaultExecutor) Submit(task Task) error {
 	// Fail-fast: task cannot be nil
 	if task == nil {
 		return fmt.Errorf("task cannot be nil")
 	}
 
-	// Lock-free closed check using atomic
+	// Acquire read lock to prevent race with Shutdown closing the channel
+	// Multiple Submit() calls can run concurrently (RLock)
+	// But Shutdown() will wait for all Submit() to finish before closing channel
+	e.shutdownMu.RLock()
+	defer e.shutdownMu.RUnlock()
+
+	// Check closed after acquiring lock (Shutdown sets this before acquiring write lock)
 	if atomic.LoadInt32(&e.closed) == 1 {
 		return fmt.Errorf("executor is closed")
 	}
 
 	// Try to send to channel (non-blocking for backpressure)
+	// Safe: channel cannot be closed while we hold RLock
 	select {
 	case e.taskChan <- task: // Hidden: channel send
 		atomic.AddInt64(&e.queuedTasks, 1)
@@ -174,7 +170,7 @@ func (e *defaultExecutor) Submit(task Task) error {
 }
 
 // SubmitWithTimeout implements Executor interface
-// Optimized: Uses atomic for closed check (lock-free hot path)
+// Thread-safe: Uses RWMutex to prevent race with Shutdown
 func (e *defaultExecutor) SubmitWithTimeout(task Task, timeout time.Duration) error {
 	// Fail-fast: task cannot be nil
 	if task == nil {
@@ -185,12 +181,17 @@ func (e *defaultExecutor) SubmitWithTimeout(task Task, timeout time.Duration) er
 		return fmt.Errorf("timeout must be positive")
 	}
 
-	// Lock-free closed check using atomic
+	// Acquire read lock to prevent race with Shutdown closing the channel
+	e.shutdownMu.RLock()
+	defer e.shutdownMu.RUnlock()
+
+	// Check closed after acquiring lock
 	if atomic.LoadInt32(&e.closed) == 1 {
 		return fmt.Errorf("executor is closed")
 	}
 
 	// Try to send with timeout
+	// Safe: channel cannot be closed while we hold RLock
 	select {
 	case e.taskChan <- task: // Hidden: channel send
 		atomic.AddInt64(&e.queuedTasks, 1)
@@ -204,23 +205,30 @@ func (e *defaultExecutor) SubmitWithTimeout(task Task, timeout time.Duration) er
 }
 
 // Shutdown implements Executor interface
-// Optimized: Uses atomic CompareAndSwap for lock-free shutdown check
+// Thread-safe: Uses mutex to synchronize with Submit calls
 func (e *defaultExecutor) Shutdown(ctx context.Context) error {
 	// Fail-fast: context cannot be nil
 	if ctx == nil {
 		failFastIf(true, "context cannot be nil")
 	}
 
-	// Lock-free shutdown check using atomic CompareAndSwap
+	// Set closed flag first (Submit will check this after acquiring RLock)
 	if !atomic.CompareAndSwapInt32(&e.closed, 0, 1) {
 		return nil // Already closed
 	}
 
+	// Acquire write lock - waits for all in-flight Submit() calls to complete
+	// This ensures no Submit() is in the middle of sending to taskChan
+	e.shutdownMu.Lock()
+
 	// Cancel context to stop workers
 	e.cancel()
 
-	// Close task channel (hidden: channel close)
+	// Close task channel (safe: no Submit() can be sending now)
 	close(e.taskChan)
+
+	// Release lock after channel is closed
+	e.shutdownMu.Unlock()
 
 	// Wait for workers to finish or timeout
 	done := make(chan struct{})

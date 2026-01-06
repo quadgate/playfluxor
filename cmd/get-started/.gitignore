@@ -1,0 +1,14 @@
+# Binaries
+hellowork
+hellowork.exe
+*.exe
+
+# TLS certificates (should not be committed)
+certs/
+*.crt
+*.key
+*.pem
+*.csr
+
+# Test files
+config-test.json

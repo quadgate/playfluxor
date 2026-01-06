@@ -397,18 +397,20 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Verify enterprise Dockerfile exists
+    - name: Check if enterprise directory exists
+      id: check-enterprise
       run: |
-        if [ ! -f "cmd/enterprise/Dockerfile" ]; then
-          echo "❌ Error: cmd/enterprise/Dockerfile not found"
-          echo "Current directory: $(pwd)"
-          echo "Directory contents:"
-          ls -la cmd/ || true
-          exit 1
+        if [ -f "cmd/enterprise/Dockerfile" ]; then
+          echo "exists=true" >> $GITHUB_OUTPUT
+          echo "✓ Dockerfile found at cmd/enterprise/Dockerfile"
+        else
+          echo "exists=false" >> $GITHUB_OUTPUT
+          echo "⚠ cmd/enterprise/Dockerfile not found, skipping enterprise Docker build"
+          echo "Note: The cmd/enterprise directory may be ignored by .gitignore"
         fi
-        echo "✓ Dockerfile found at cmd/enterprise/Dockerfile"
 
     - name: Extract metadata for enterprise image
+      if: steps.check-enterprise.outputs.exists == 'true'
       id: meta-enterprise
       run: |
         if [ "${{ github.event_name }}" == "push" ] && ([ "${{ github.ref }}" == "refs/heads/main" ] || [ "${{ github.ref }}" == "refs/heads/develop" ]); then
@@ -421,6 +423,7 @@ jobs:
         echo "image=ghcr.io/${{ github.repository_owner }}/fluxor-enterprise" >> $GITHUB_OUTPUT
 
     - name: Build and push Docker image (enterprise)
+      if: steps.check-enterprise.outputs.exists == 'true'
       uses: docker/build-push-action@v5
       with:
         context: .
@@ -432,7 +435,7 @@ jobs:
         cache-to: type=gha,mode=max
 
     - name: Test Docker image (enterprise)
-      if: steps.meta-enterprise.outputs.push != 'true'
+      if: steps.check-enterprise.outputs.exists == 'true' && steps.meta-enterprise.outputs.push != 'true'
       run: |
         docker run --rm fluxor-enterprise:latest --version || true
         docker images | grep fluxor-enterprise

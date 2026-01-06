@@ -1,0 +1,29 @@
+{
+  "server": {
+    "addr": ":8443",
+    "maxCCU": 100000,
+    "utilizationPercent": 67,
+    "workers": 500,
+    "maxQueue": 50000,
+    "readTimeoutSec": 10,
+    "writeTimeoutSec": 10,
+    "maxConns": 100000,
+    "readBufferSize": 8192,
+    "writeBufferSize": 8192
+  },
+  "tls": {
+    "enabled": true,
+    "certFile": "certs/gitvn.com.crt",
+    "keyFile": "certs/gitvn.com.key",
+    "caFile": "",
+    "domain": "gitvn.com"
+  },
+  "metrics": {
+    "enabled": true,
+    "intervalSec": 10
+  },
+  "service": {
+    "name": "hellowork",
+    "version": "1.0.0"
+  }
+}

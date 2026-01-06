@@ -1,17 +1,12 @@
-// Copyright (c) 2024-2028 Fluxor Framework
-// All rights reserved.
+// Package scheduler provides task scheduling capabilities for the Fluxor framework.
+// It supports cron-style scheduling, periodic execution, and delay-based scheduling.
 //
-// This source code is proprietary and confidential.
-// Unauthorized copying, modification, distribution, or use of this software,
-// via any medium is strictly prohibited without the express written permission
-// of Fluxor Framework.
+// Example:
 //
-// This code is provided as an example for demonstration purposes only.
-// Redistribution or sharing of this source code is not permitted.
-//
-// License: Proprietary - All Rights Reserved
-// For licensing inquiries, please contact: caokhang91@gmail.com
-
+//	scheduler := scheduler.NewScheduler(ctx)
+//	task := &MyTask{name: "daily-cleanup"}
+//	id, err := scheduler.Schedule(task, scheduler.Cron("0 0 * * *"))
+//	err = scheduler.Start(ctx)
 package scheduler
 
 import (

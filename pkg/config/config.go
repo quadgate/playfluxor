@@ -1,17 +1,35 @@
-// Copyright (c) 2024-2028 Fluxor Framework
-// All rights reserved.
+// Package config provides a comprehensive configuration management system
+// for loading, validating, and watching configuration files.
 //
-// This source code is proprietary and confidential.
-// Unauthorized copying, modification, distribution, or use of this software,
-// via any medium is strictly prohibited without the express written permission
-// of Fluxor Framework.
+// Features:
+//   - Load configuration from YAML, JSON, and Properties files
+//   - Environment variable overrides with prefix support
+//   - Configuration validation with custom validators
+//   - File watching with automatic reload
+//   - Type-safe configuration access
 //
-// This code is provided as an example for demonstration purposes only.
-// Redistribution or sharing of this source code is not permitted.
+// Quick Start:
 //
-// License: Proprietary - All Rights Reserved
-// For licensing inquiries, please contact: caokhang91@gmail.com
-
+//	// Load config from file
+//	var cfg MyConfig
+//	if err := config.Load("config.yaml", &cfg); err != nil {
+//	    log.Fatal(err)
+//	}
+//
+//	// Load with environment variable overrides
+//	if err := config.LoadWithEnv("config.yaml", "APP", &cfg); err != nil {
+//	    log.Fatal(err)
+//	}
+//
+//	// Use Manager for advanced features
+//	mgr, err := config.NewManagerFromFile("config.yaml", &cfg)
+//	if err != nil {
+//	    log.Fatal(err)
+//	}
+//	mgr.AddValidator(config.RequiredFields("Database.Host", "Database.Port"))
+//	if err := mgr.Validate(); err != nil {
+//	    log.Fatal(err)
+//	}
 package config
 
 import (

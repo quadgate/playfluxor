@@ -1,0 +1,30 @@
+{
+  "server": {
+    "addr": ":80",
+    "maxCCU": 100000,
+    "utilizationPercent": 67,
+    "workers": 500,
+    "maxQueue": 50000,
+    "readTimeoutSec": 10,
+    "writeTimeoutSec": 10,
+    "maxConns": 100000,
+    "readBufferSize": 8192,
+    "writeBufferSize": 8192
+  },
+  "tls": {
+    "enabled": false,
+    "certFile": "certs/server.crt",
+    "keyFile": "certs/server.key",
+    "domain": "localhost"
+  },
+  "metrics": {
+    "enabled": true,
+    "intervalSec": 10
+  },
+  "logging": {
+    "level": "INFO",
+    "enableConsole": true,
+    "enableFile": true,
+    "filePath": "app.log"
+  }
+}

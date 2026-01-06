@@ -1,0 +1,26 @@
+{
+  "server": {
+    "addr": ":8080",
+    "maxCCU": 100000,
+    "utilizationPercent": 67,
+    "workers": 100,
+    "maxQueue": 10000,
+    "readTimeoutSec": 10,
+    "writeTimeoutSec": 10,
+    "maxConns": 50000,
+    "readBufferSize": 8192,
+    "writeBufferSize": 8192
+  },
+  "tls": {
+    "enabled": false,
+    "domain": "localhost"
+  },
+  "metrics": {
+    "enabled": true,
+    "intervalSec": 10
+  },
+  "service": {
+    "name": "get-started",
+    "version": "1.0.0"
+  }
+}

@@ -1,0 +1,44 @@
+[Unit]
+Description=Fluxor Get-Started High-Performance Server
+Documentation=file:///opt/fluxor/README.md
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=10
+
+# Run as root to allow ports 80/443
+# User=fluxor
+# Group=fluxor
+WorkingDirectory=/opt/fluxor
+
+# Service execution
+ExecStart=/opt/fluxor/get-started /opt/fluxor/config.json
+ExecReload=/bin/kill -HUP $MAINPID
+
+# Output handling
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=fluxor-get-started
+
+# Resource limits (for 50k+ RPS)
+LimitNOFILE=100000
+LimitNPROC=100000
+LimitMEMLOCK=infinity
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/fluxor
+
+# Performance tuning
+CPUQuota=80%
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

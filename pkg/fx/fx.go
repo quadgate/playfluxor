@@ -1,17 +1,24 @@
-// Copyright (c) 2024-2028 Fluxor Framework
-// All rights reserved.
+// Package fx provides the "Sugar Dev" pattern - syntactic sugar that makes Fluxor
+// more accessible to Node.js developers by offering function-based APIs similar to
+// Express.js, instead of the more verbose struct/interface-based Verticle pattern.
 //
-// This source code is proprietary and confidential.
-// Unauthorized copying, modification, distribution, or use of this software,
-// via any medium is strictly prohibited without the express written permission
-// of Fluxor Framework.
+// The fx package provides dependency injection and lifecycle management through
+// a function-based API, making it easier for developers familiar with Node.js/Express.js
+// to get started with Fluxor. Under the hood, fx uses the same Fluxor runtime
+// (GoCMD, EventBus), but provides a sweeter syntax for better developer experience.
 //
-// This code is provided as an example for demonstration purposes only.
-// Redistribution or sharing of this source code is not permitted.
+// Example:
 //
-// License: Proprietary - All Rights Reserved
-// For licensing inquiries, please contact: caokhang91@gmail.com
-
+//	func setupApplication(deps map[reflect.Type]interface{}) error {
+//	    // Setup your application
+//	    return nil
+//	}
+//
+//	app, _ := fx.New(ctx, fx.Invoke(fx.NewInvoker(setupApplication)))
+//	app.Start()
+//
+// This is much simpler than implementing the Verticle interface, making it
+// ideal for Node.js developers transitioning to Go.
 package fx
 
 import (

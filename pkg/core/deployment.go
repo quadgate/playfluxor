@@ -1,17 +1,3 @@
-// Copyright (c) 2024-2028 Fluxor Framework
-// All rights reserved.
-//
-// This source code is proprietary and confidential.
-// Unauthorized copying, modification, distribution, or use of this software,
-// via any medium is strictly prohibited without the express written permission
-// of Fluxor Framework.
-//
-// This code is provided as an example for demonstration purposes only.
-// Redistribution or sharing of this source code is not permitted.
-//
-// License: Proprietary - All Rights Reserved
-// For licensing inquiries, please contact: caokhang91@gmail.com
-
 package core
 
 import (
@@ -225,8 +211,12 @@ func (d *Deployment) startEventLoop() {
 					continue
 				}
 				d.setState(StateDeploying)
-				// Start verticle and wait for result before replying
-				// This ensures DeployVerticle() returns error if Start() fails
+				// Reply immediately to avoid timeout for blocking Start() operations
+				// Start() may block (e.g., server.Start()), so we don't wait for it
+				if cmd.reply != nil {
+					cmd.reply <- nil
+				}
+				// Start verticle in goroutine to allow blocking operations
 				go func() {
 					err := d.Verticle.Start(d.fluxorCtx)
 					if err != nil {
@@ -234,10 +224,6 @@ func (d *Deployment) startEventLoop() {
 						d.SetError(err)
 					} else {
 						d.setState(StateRunning)
-					}
-					// Reply with error (or nil if successful) after Start() completes
-					if cmd.reply != nil {
-						cmd.reply <- err
 					}
 				}()
 

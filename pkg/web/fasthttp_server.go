@@ -1,22 +1,11 @@
-// Copyright (c) 2024-2028 Fluxor Framework
-// All rights reserved.
-//
-// This source code is proprietary and confidential.
-// Unauthorized copying, modification, distribution, or use of this software,
-// via any medium is strictly prohibited without the express written permission
-// of Fluxor Framework.
-//
-// This code is provided as an example for demonstration purposes only.
-// Redistribution or sharing of this source code is not permitted.
-//
-// License: Proprietary - All Rights Reserved
-// For licensing inquiries, please contact: caokhang91@gmail.com
-
 package web
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -48,6 +37,8 @@ type FastHTTPServer struct {
 	backpressure *BackpressureController
 	// Start workers once (constructor and Start() might both call it).
 	startWorkersOnce sync.Once
+	// TLS configuration for HTTPS
+	tlsConfig *TLSConfig
 }
 
 // FastHTTPServerConfig configures the fasthttp server
@@ -60,6 +51,44 @@ type FastHTTPServerConfig struct {
 	MaxConns        int
 	ReadBufferSize  int
 	WriteBufferSize int
+
+	// TLS Configuration for HTTPS
+	TLSConfig *TLSConfig // TLS configuration (nil = HTTP only)
+}
+
+// TLSConfig configures TLS/HTTPS for the server
+type TLSConfig struct {
+	// Enabled enables TLS/HTTPS
+	Enabled bool
+
+	// CertFile is the path to the TLS certificate file
+	CertFile string
+
+	// KeyFile is the path to the TLS private key file
+	KeyFile string
+
+	// CAFile is the path to the CA certificate file (for client cert verification)
+	CAFile string
+
+	// ClientAuth specifies the client authentication mode
+	// 0 = NoClientCert (default), 1 = RequestClientCert, 2 = RequireAnyClientCert,
+	// 3 = VerifyClientCertIfGiven, 4 = RequireAndVerifyClientCert
+	ClientAuth tls.ClientAuthType
+
+	// MinVersion is the minimum TLS version (default: TLS 1.2)
+	MinVersion uint16
+
+	// MaxVersion is the maximum TLS version (default: TLS 1.3)
+	MaxVersion uint16
+
+	// CipherSuites is a list of supported cipher suites (nil = use defaults)
+	CipherSuites []uint16
+
+	// PreferServerCipherSuites controls whether the server prefers its cipher suites
+	PreferServerCipherSuites bool
+
+	// InsecureSkipVerify skips certificate verification (NOT recommended for production)
+	InsecureSkipVerify bool
 }
 
 // DefaultFastHTTPServerConfig returns default configuration for 100k RPS
@@ -73,7 +102,114 @@ func DefaultFastHTTPServerConfig(addr string) *FastHTTPServerConfig {
 		MaxConns:        100000,
 		ReadBufferSize:  8192,
 		WriteBufferSize: 8192,
+		TLSConfig:       nil, // HTTP only by default
 	}
+}
+
+// DefaultTLSConfig returns secure TLS configuration defaults
+// Uses TLS 1.2+ with modern cipher suites
+func DefaultTLSConfig() *TLSConfig {
+	return &TLSConfig{
+		Enabled:                  true,
+		MinVersion:               tls.VersionTLS12,
+		MaxVersion:               tls.VersionTLS13,
+		PreferServerCipherSuites: true,
+		ClientAuth:               tls.NoClientCert,
+		CipherSuites: []uint16{
+			// TLS 1.3 cipher suites (automatically used when TLS 1.3 is negotiated)
+			tls.TLS_AES_128_GCM_SHA256,
+			tls.TLS_AES_256_GCM_SHA384,
+			tls.TLS_CHACHA20_POLY1305_SHA256,
+			// TLS 1.2 cipher suites
+			tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+		},
+	}
+}
+
+// NewTLSConfigFromFiles creates TLS configuration from certificate files
+// Fail-fast: Validates cert and key files exist
+func NewTLSConfigFromFiles(certFile, keyFile string) (*TLSConfig, error) {
+	// Fail-fast: certFile cannot be empty
+	if certFile == "" {
+		return nil, fmt.Errorf("fail-fast: certFile cannot be empty")
+	}
+	// Fail-fast: keyFile cannot be empty
+	if keyFile == "" {
+		return nil, fmt.Errorf("fail-fast: keyFile cannot be empty")
+	}
+
+	// Verify files exist
+	if _, err := os.Stat(certFile); os.IsNotExist(err) {
+		return nil, fmt.Errorf("fail-fast: cert file not found: %s", certFile)
+	}
+	if _, err := os.Stat(keyFile); os.IsNotExist(err) {
+		return nil, fmt.Errorf("fail-fast: key file not found: %s", keyFile)
+	}
+
+	cfg := DefaultTLSConfig()
+	cfg.CertFile = certFile
+	cfg.KeyFile = keyFile
+	return cfg, nil
+}
+
+// BuildTLSConfig builds a crypto/tls.Config from TLSConfig
+// Fail-fast: Validates required fields and fails on any configuration error
+func (c *TLSConfig) BuildTLSConfig() (*tls.Config, error) {
+	if c == nil || !c.Enabled {
+		return nil, nil
+	}
+
+	// Fail-fast: CertFile and KeyFile are required when TLS is enabled
+	if c.CertFile == "" {
+		return nil, fmt.Errorf("fail-fast: CertFile is required when TLS is enabled")
+	}
+	if c.KeyFile == "" {
+		return nil, fmt.Errorf("fail-fast: KeyFile is required when TLS is enabled")
+	}
+
+	// Load certificate and key
+	cert, err := tls.LoadX509KeyPair(c.CertFile, c.KeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("fail-fast: failed to load TLS certificate: %w", err)
+	}
+
+	tlsConfig := &tls.Config{
+		Certificates:             []tls.Certificate{cert},
+		MinVersion:               c.MinVersion,
+		MaxVersion:               c.MaxVersion,
+		CipherSuites:             c.CipherSuites,
+		PreferServerCipherSuites: c.PreferServerCipherSuites,
+		ClientAuth:               c.ClientAuth,
+		InsecureSkipVerify:       c.InsecureSkipVerify,
+	}
+
+	// Set defaults if not specified
+	if tlsConfig.MinVersion == 0 {
+		tlsConfig.MinVersion = tls.VersionTLS12
+	}
+	if tlsConfig.MaxVersion == 0 {
+		tlsConfig.MaxVersion = tls.VersionTLS13
+	}
+
+	// Load CA certificate for client verification if provided
+	if c.CAFile != "" {
+		caCert, err := os.ReadFile(c.CAFile)
+		if err != nil {
+			return nil, fmt.Errorf("fail-fast: failed to read CA certificate: %w", err)
+		}
+		caCertPool := x509.NewCertPool()
+		if !caCertPool.AppendCertsFromPEM(caCert) {
+			return nil, fmt.Errorf("fail-fast: failed to parse CA certificate")
+		}
+		tlsConfig.ClientCAs = caCertPool
+	}
+
+	return tlsConfig, nil
 }
 
 // CCUBasedConfig returns configuration optimized for CCU (Concurrent Users)
@@ -193,13 +329,14 @@ func NewFastHTTPServer(gocmd core.GoCMD, config *FastHTTPServerConfig) *FastHTTP
 		// This ensures 67% utilization under normal load
 		// Reset interval: 60 seconds (for metrics)
 		backpressure: NewBackpressureController(normalCapacity, 60),
+		tlsConfig:    config.TLSConfig, // Store TLS config
 		server: &fasthttp.Server{
 			ReadTimeout:                   config.ReadTimeout,
 			WriteTimeout:                  config.WriteTimeout,
 			MaxConnsPerIP:                 config.MaxConns,
 			ReadBufferSize:                config.ReadBufferSize,
 			WriteBufferSize:               config.WriteBufferSize,
-			DisableHeaderNamesNormalizing: true, // Optimized for low latency - skip header normalization
+			DisableHeaderNamesNormalizing: false,
 			NoDefaultServerHeader:         true,
 			ReduceMemoryUsage:             false, // Must be false when RequestCtx is passed through channels
 		},
@@ -217,6 +354,24 @@ func NewFastHTTPServer(gocmd core.GoCMD, config *FastHTTPServerConfig) *FastHTTP
 	return s
 }
 
+// NewFastHTTPServerTLS creates a new fasthttp server with TLS/HTTPS support
+// This is a convenience constructor for HTTPS servers
+// Fail-fast: Validates TLS configuration
+func NewFastHTTPServerTLS(gocmd core.GoCMD, config *FastHTTPServerConfig, certFile, keyFile string) (*FastHTTPServer, error) {
+	if config == nil {
+		config = DefaultFastHTTPServerConfig(":443")
+	}
+
+	// Create TLS config
+	tlsCfg, err := NewTLSConfigFromFiles(certFile, keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("fail-fast: failed to create TLS config: %w", err)
+	}
+
+	config.TLSConfig = tlsCfg
+	return NewFastHTTPServer(gocmd, config), nil
+}
+
 // doStart is called by BaseServer.Start() - implements hook method
 func (s *FastHTTPServer) doStart() error {
 	// Set handler if not already set
@@ -225,13 +380,74 @@ func (s *FastHTTPServer) doStart() error {
 	}
 	// Start request processing workers using Executor (hides goroutine creation)
 	s.startRequestWorkers()
+
+	// Check if TLS is enabled
+	if s.tlsConfig != nil && s.tlsConfig.Enabled {
+		s.Logger().Info(fmt.Sprintf("Starting FastHTTP HTTPS server on %s (TLS enabled)", s.addr))
+
+		// Build TLS config and set on server
+		tlsCfg, err := s.tlsConfig.BuildTLSConfig()
+		if err != nil {
+			s.Logger().Error(fmt.Sprintf("Failed to build TLS config: %v", err))
+			return fmt.Errorf("fail-fast: failed to build TLS config: %w", err)
+		}
+
+		// Set TLS config on fasthttp server
+		s.server.TLSConfig = tlsCfg
+
+		// Start listening with TLS using cert files (blocking call)
+		// fasthttp will use the TLSConfig we set above
+		err = s.server.ListenAndServeTLS(s.addr, s.tlsConfig.CertFile, s.tlsConfig.KeyFile)
+		if err != nil {
+			s.Logger().Error(fmt.Sprintf("FastHTTP HTTPS server error: %v", err))
+		}
+		return err
+	}
+
+	// Start HTTP server (no TLS)
 	s.Logger().Info(fmt.Sprintf("Starting FastHTTP server on %s", s.addr))
-	// Start listening (blocking call)
 	err := s.server.ListenAndServe(s.addr)
 	if err != nil {
 		s.Logger().Error(fmt.Sprintf("FastHTTP server error: %v", err))
 	}
 	return err
+}
+
+// IsTLS returns whether the server is configured for TLS/HTTPS
+func (s *FastHTTPServer) IsTLS() bool {
+	return s.tlsConfig != nil && s.tlsConfig.Enabled
+}
+
+// TLSInfo returns TLS configuration information
+func (s *FastHTTPServer) TLSInfo() map[string]interface{} {
+	if s.tlsConfig == nil || !s.tlsConfig.Enabled {
+		return map[string]interface{}{
+			"enabled": false,
+		}
+	}
+	return map[string]interface{}{
+		"enabled":    true,
+		"certFile":   s.tlsConfig.CertFile,
+		"keyFile":    s.tlsConfig.KeyFile,
+		"minVersion": tlsVersionString(s.tlsConfig.MinVersion),
+		"maxVersion": tlsVersionString(s.tlsConfig.MaxVersion),
+	}
+}
+
+// tlsVersionString converts TLS version to human-readable string
+func tlsVersionString(version uint16) string {
+	switch version {
+	case tls.VersionTLS10:
+		return "TLS 1.0"
+	case tls.VersionTLS11:
+		return "TLS 1.1"
+	case tls.VersionTLS12:
+		return "TLS 1.2"
+	case tls.VersionTLS13:
+		return "TLS 1.3"
+	default:
+		return fmt.Sprintf("Unknown (0x%04x)", version)
+	}
 }
 
 // doStop is called by BaseServer.Stop() - implements hook method

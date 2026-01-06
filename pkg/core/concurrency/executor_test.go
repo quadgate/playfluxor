@@ -1,17 +1,3 @@
-// Copyright (c) 2024-2028 Fluxor Framework
-// All rights reserved.
-//
-// This source code is proprietary and confidential.
-// Unauthorized copying, modification, distribution, or use of this software,
-// via any medium is strictly prohibited without the express written permission
-// of Fluxor Framework.
-//
-// This code is provided as an example for demonstration purposes only.
-// Redistribution or sharing of this source code is not permitted.
-//
-// License: Proprietary - All Rights Reserved
-// For licensing inquiries, please contact: caokhang91@gmail.com
-
 package concurrency
 
 import (
@@ -183,5 +169,50 @@ func TestExecutor_SubmitBatchWithNil(t *testing.T) {
 	err := executor.SubmitBatch(tasks)
 	if err != nil {
 		t.Errorf("SubmitBatch() with nil tasks should skip them, got error = %v", err)
+	}
+}
+
+// TestExecutor_ConcurrentSubmitAndShutdown tests race condition between Submit and Shutdown
+// This test verifies that concurrent Submit calls don't panic when Shutdown is called
+func TestExecutor_ConcurrentSubmitAndShutdown(t *testing.T) {
+	for i := 0; i < 100; i++ { // Run multiple times to catch race conditions
+		ctx := context.Background()
+		config := ExecutorConfig{
+			Workers:   1, // Event loop pattern
+			QueueSize: 100,
+		}
+
+		executor := NewExecutor(ctx, config)
+
+		// Start multiple goroutines submitting tasks
+		done := make(chan struct{})
+		for j := 0; j < 10; j++ {
+			go func() {
+				for k := 0; k < 100; k++ {
+					task := NewNamedTask("concurrent-task", func(ctx context.Context) error {
+						return nil
+					})
+					// Submit may fail if executor is closed - that's OK
+					_ = executor.Submit(task)
+				}
+			}()
+		}
+
+		// Shutdown while submits are happening
+		go func() {
+			time.Sleep(1 * time.Millisecond) // Let some submits happen
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+			defer cancel()
+			_ = executor.Shutdown(shutdownCtx)
+			close(done)
+		}()
+
+		// Wait for shutdown to complete
+		select {
+		case <-done:
+			// Success - no panic
+		case <-time.After(5 * time.Second):
+			t.Fatal("Test timed out - possible deadlock")
+		}
 	}
 }

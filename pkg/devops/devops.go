@@ -1,17 +1,9 @@
-// Copyright (c) 2024-2028 Fluxor Framework
-// All rights reserved.
+// Package devops provides DevOps utilities and tools for Fluxor applications.
+// This package is designed to support common DevOps operations such as health checks,
+// metrics collection, deployment automation, and monitoring integration.
 //
-// This source code is proprietary and confidential.
-// Unauthorized copying, modification, distribution, or use of this software,
-// via any medium is strictly prohibited without the express written permission
-// of Fluxor Framework.
-//
-// This code is provided as an example for demonstration purposes only.
-// Redistribution or sharing of this source code is not permitted.
-//
-// License: Proprietary - All Rights Reserved
-// For licensing inquiries, please contact: caokhang91@gmail.com
-
+// This is a foundational package that can be extended with specific DevOps features
+// as needed. Currently, it provides a basic structure for future enhancements.
 package devops
 
 import (
