@@ -4,5 +4,11 @@ export PORT=8080
 # Set database path (mặc định là urlshortener.db)
 export DB_PATH=urlshortener.db
 
+# build
+cd examples/url-shortener && ./build.sh
+
+# back to root
+cd ../..
+
 # Chạy app
-go run ./examples/url-shortener
+./examples/url-shortener/url-shortener

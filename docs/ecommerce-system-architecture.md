@@ -51,7 +51,7 @@ graph TB
         Redis["Redis Cluster\nProduct Inventory Cache\nSession Cache\nDistributed Locks"]
     end
     
-    subgraph dbLayer["Database Layer - 3 Servers"]
+    subgraph dbLayer["Database Layer - 3 Servers or 1 primary"]
         DB1[("PostgreSQL Primary\nWrite Operations")]
         DB2[("PostgreSQL Replica 1\nRead Operations")]
         DB3[("PostgreSQL Replica 2\nRead Operations")]

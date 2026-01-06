@@ -154,7 +154,7 @@ database server</li>
         Redis[&quot;Redis Cluster\nProduct Inventory Cache\nSession Cache\nDistributed Locks&quot;]
     end
     
-    subgraph dbLayer[&quot;Database Layer - 3 Servers&quot;]
+    subgraph dbLayer[&quot;Database Layer - 3 Servers or 1 primary&quot;]
         DB1[(&quot;PostgreSQL Primary\nWrite Operations&quot;)]
         DB2[(&quot;PostgreSQL Replica 1\nRead Operations&quot;)]
         DB3[(&quot;PostgreSQL Replica 2\nRead Operations&quot;)]
