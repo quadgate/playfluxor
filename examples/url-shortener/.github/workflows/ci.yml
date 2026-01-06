@@ -86,19 +86,48 @@ jobs:
     name: Docker Build
     runs-on: ubuntu-latest
     needs: [lint, test]
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for URL shortener image
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" == "push" ] && ([ "${{ github.ref }}" == "refs/heads/main" ] || [ "${{ github.ref }}" == "refs/heads/master" ] || [ "${{ github.ref }}" == "refs/heads/develop" ]); then
+            echo "tags=ghcr.io/${{ github.repository_owner }}/url-shortener:latest,ghcr.io/${{ github.repository_owner }}/url-shortener:${{ github.sha }}" >> $GITHUB_OUTPUT
+            echo "push=true" >> $GITHUB_OUTPUT
+          else
+            echo "tags=url-shortener:latest" >> $GITHUB_OUTPUT
+            echo "push=false" >> $GITHUB_OUTPUT
+          fi
       
-      - name: Build Docker image
+      - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./cmd/url-shortener/Dockerfile
-          push: false
-          tags: url-shortener:latest
+          file: ./examples/url-shortener/Dockerfile
+          push: ${{ steps.meta.outputs.push }}
+          load: ${{ steps.meta.outputs.push != 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Test Docker image
+        if: steps.meta.outputs.push != 'true'
+        run: |
+          docker images | grep url-shortener
+          echo "✓ URL shortener Docker image built successfully"
 

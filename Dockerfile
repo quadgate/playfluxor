@@ -25,6 +25,12 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/fluxor-demo ./cmd
 
 FROM gcr.io/distroless/static:nonroot
 
+# OCI labels for GitHub Container Registry
+# Update org.opencontainers.image.source with your actual repository URL
+LABEL org.opencontainers.image.source="https://github.com/fluxorio/fluxor-homework"
+LABEL org.opencontainers.image.description="Fluxor Framework demo server - event-driven runtime framework"
+LABEL org.opencontainers.image.licenses="Proprietary"
+
 COPY --from=builder /out/fluxor-demo /app/fluxor-demo
 
 USER nonroot:nonroot
