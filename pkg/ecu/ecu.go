@@ -16,54 +16,37 @@ package ecu
 
 import (
 	"fmt"
+	"sync"
 	"time"
 
+	"github.com/fluxorio/fluxor/pkg/cache"
 	"github.com/fluxorio/fluxor/pkg/core"
+	"github.com/fluxorio/fluxor/pkg/observability/prometheus"
 	"github.com/fluxorio/fluxor/pkg/web"
 )
 
-// ComponentEvent represents an event type for components
-type ComponentEvent string
-
-const (
-	ComponentEventStarted ComponentEvent = "started"
-	ComponentEventStopped ComponentEvent = "stopped"
-)
-
-// Config holds ECU configuration
-type Config struct {
-	HTTPAddr                string
-	HeartbeatEventBusAddress string
-	HeartbeatInterval       time.Duration
-}
-
-// DefaultConfig returns default ECU configuration
-func DefaultConfig() *Config {
-	return &Config{
-		HTTPAddr:                ":8080",
-		HeartbeatEventBusAddress: "ecu.heartbeat",
-		HeartbeatInterval:       5 * time.Second,
-	}
-}
-
-// HeartbeatEvent represents a heartbeat event
-type HeartbeatEvent struct {
-	ECUAlive  bool
-	Timestamp time.Time
-}
-
 // ECU represents the Execution Control Unit (control plane)
 type ECU struct {
-	config            *Config
-	gocmd             core.GoCMD
-	eventBus          core.EventBus
-	httpServer        web.Server
-	heartbeatHandlers []func(string, ComponentEvent)
-	httpStartHandlers []func(string, ComponentEvent)
-	httpStopHandlers  []func(string, ComponentEvent)
-	componentHandlers map[string][]func(string, ComponentEvent)
-	heartbeatTicker   *time.Ticker
-	stopHeartbeat     chan struct{}
+	mu                  sync.RWMutex
+	config              *Config
+	gocmd               core.GoCMD
+	eventBus            core.EventBus
+	httpServer          web.Server
+	heartbeatHandlers   []func(string, ComponentEvent)
+	httpStartHandlers   []func(string, ComponentEvent)
+	httpStopHandlers    []func(string, ComponentEvent)
+	componentHandlers   map[string][]func(string, ComponentEvent)
+	heartbeatTicker     *time.Ticker
+	heartbeatStop       chan struct{}
+	heartbeatMu         sync.RWMutex
+	heartbeatStarted    bool
+	componentHeartbeats map[string]time.Time
+	healthChecker       *HealthChecker
+	metrics             *prometheus.Metrics
+	cache               cache.Cache
+	logger              core.Logger
+	shutdownCoordinator *ShutdownCoordinator
+	serviceRegistry     *ServiceRegistry
 }
 
 // NewECUWithGoCMD creates a new ECU instance with GoCMD
@@ -76,10 +59,11 @@ func NewECUWithGoCMD(gocmd core.GoCMD, config *Config) (*ECU, error) {
 	}
 
 	ecu := &ECU{
-		config:            config,
-		gocmd:             gocmd,
-		componentHandlers: make(map[string][]func(string, ComponentEvent)),
-		stopHeartbeat:     make(chan struct{}),
+		config:              config,
+		gocmd:               gocmd,
+		componentHandlers:   make(map[string][]func(string, ComponentEvent)),
+		heartbeatStop:       make(chan struct{}),
+		componentHeartbeats: make(map[string]time.Time),
 	}
 
 	// Get event bus from GoCMD if available
@@ -116,18 +100,6 @@ func (e *ECU) OnHeartbeatMissed(componentName string, handler func(string, Compo
 	e.OnComponentEvent(componentName+"-heartbeat-missed", handler)
 }
 
-// CreateHTTPServer creates an HTTP server wrapped to signal ECU
-func (e *ECU) CreateHTTPServer(gocmd core.GoCMD) (web.Server, error) {
-	server := web.NewServer(gocmd, e.config.HTTPAddr)
-
-	// Wrap the server to signal ECU on start/stop
-	wrappedServer := &wrappedServer{
-		Server: server,
-		ecu:    e,
-	}
-
-	return wrappedServer, nil
-}
 
 // RegisterHTTPServer registers an HTTP server with ECU
 func (e *ECU) RegisterHTTPServer(server web.Server) {
@@ -138,60 +110,25 @@ func (e *ECU) RegisterHTTPServer(server web.Server) {
 func (e *ECU) Wire() error {
 	// Trigger HTTP server start event if server exists
 	if e.httpServer != nil {
-		e.triggerEvent("http-server", ComponentEventStarted, e.httpStartHandlers)
-		e.triggerEvent("http-server", ComponentEventStarted, e.componentHandlers["http-server"])
+		e.triggerEvent("http-server", ComponentStarted, e.httpStartHandlers)
+		e.triggerEvent("http-server", ComponentStarted, e.componentHandlers["http-server"])
 	}
 	return nil
 }
 
 // StartHeartbeat starts the heartbeat system
 func (e *ECU) StartHeartbeat() error {
-	e.heartbeatTicker = time.NewTicker(e.config.HeartbeatInterval)
-	go func() {
-		for {
-			select {
-			case <-e.heartbeatTicker.C:
-				// Send heartbeat event
-				event := HeartbeatEvent{
-					ECUAlive:  true,
-					Timestamp: time.Now(),
-				}
-				if e.eventBus != nil {
-					// Send via event bus if available
-					_ = e.eventBus.Send(e.config.HeartbeatEventBusAddress, event)
-				}
-				// Trigger heartbeat handlers
-				for _, handler := range e.heartbeatHandlers {
-					handler("ecu", ComponentEventStarted)
-				}
-			case <-e.stopHeartbeat:
-				return
-			}
-		}
-	}()
-	return nil
+	return e.startHeartbeat()
 }
 
 // StopHeartbeat stops the heartbeat system
 func (e *ECU) StopHeartbeat() {
-	if e.heartbeatTicker != nil {
-		e.heartbeatTicker.Stop()
-		close(e.stopHeartbeat)
-	}
+	e.stopHeartbeat()
 }
 
 // SendHeartbeat sends a heartbeat for a component
 func (e *ECU) SendHeartbeat(componentName string) {
-	event := HeartbeatEvent{
-		ECUAlive:  true,
-		Timestamp: time.Now(),
-	}
-	if e.eventBus != nil {
-		_ = e.eventBus.Send(e.config.HeartbeatEventBusAddress, event)
-	}
-	for _, handler := range e.heartbeatHandlers {
-		handler(componentName, ComponentEventStarted)
-	}
+	e.sendHeartbeat(componentName)
 }
 
 // EventBus returns the event bus
@@ -206,6 +143,58 @@ func (e *ECU) triggerEvent(componentName string, event ComponentEvent, handlers 
 	}
 }
 
+// emitEvent emits an event to all registered handlers for a component
+func (e *ECU) emitEvent(componentName string, event ComponentEvent) {
+	// Emit to component-specific handlers
+	if handlers, ok := e.componentHandlers[componentName]; ok {
+		e.triggerEvent(componentName, event, handlers)
+	}
+	// Emit to heartbeat handlers if it's a heartbeat event
+	if event == ComponentHeartbeat {
+		e.triggerEvent(componentName, event, e.heartbeatHandlers)
+	}
+}
+
+// signalHTTPServerStarted signals that the HTTP server has started
+func (e *ECU) signalHTTPServerStarted() {
+	e.triggerEvent("http-server", ComponentStarted, e.httpStartHandlers)
+	e.triggerEvent("http-server", ComponentStarted, e.componentHandlers["http-server"])
+}
+
+// signalHTTPServerStopped signals that the HTTP server has stopped
+func (e *ECU) signalHTTPServerStopped() {
+	e.triggerEvent("http-server", ComponentStopped, e.httpStopHandlers)
+	e.triggerEvent("http-server", ComponentStopped, e.componentHandlers["http-server"])
+}
+
+// HTTPServer returns the registered HTTP server
+func (e *ECU) HTTPServer() web.Server {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.httpServer
+}
+
+// RegisterCache registers a cache instance with ECU
+func (e *ECU) RegisterCache(c cache.Cache) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.cache = c
+}
+
+// Cache returns the registered cache instance
+func (e *ECU) Cache() cache.Cache {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.cache
+}
+
+// RegisterMetrics registers a metrics instance with ECU
+func (e *ECU) RegisterMetrics(m *prometheus.Metrics) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.metrics = m
+}
+
 // wrappedServer wraps a web.Server to signal ECU on start/stop
 type wrappedServer struct {
 	web.Server
@@ -217,8 +206,8 @@ func (w *wrappedServer) Start() error {
 	err := w.Server.Start()
 	if err == nil {
 		// Signal ECU that server started
-		w.ecu.triggerEvent("http-server", ComponentEventStarted, w.ecu.httpStartHandlers)
-		w.ecu.triggerEvent("http-server", ComponentEventStarted, w.ecu.componentHandlers["http-server"])
+		w.ecu.triggerEvent("http-server", ComponentStarted, w.ecu.httpStartHandlers)
+		w.ecu.triggerEvent("http-server", ComponentStarted, w.ecu.componentHandlers["http-server"])
 	}
 	return err
 }
@@ -226,8 +215,8 @@ func (w *wrappedServer) Start() error {
 // Stop stops the server and signals ECU
 func (w *wrappedServer) Stop() error {
 	// Signal ECU that server is stopping
-	w.ecu.triggerEvent("http-server", ComponentEventStopped, w.ecu.httpStopHandlers)
-	w.ecu.triggerEvent("http-server", ComponentEventStopped, w.ecu.componentHandlers["http-server"])
+	w.ecu.triggerEvent("http-server", ComponentStopped, w.ecu.httpStopHandlers)
+	w.ecu.triggerEvent("http-server", ComponentStopped, w.ecu.componentHandlers["http-server"])
 	return w.Server.Stop()
 }
 

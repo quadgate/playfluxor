@@ -7,6 +7,9 @@ import (
 	"github.com/fluxorio/fluxor/pkg/core"
 )
 
+// ECUKey is the key used to store ECU instance in FluxorContext config
+const ECUKey = "ecu"
+
 // GetECU retrieves ECU from FluxorContext
 // Car analogy: Car part accesses ECU through car wiring (FluxorContext)
 func GetECU(ctx core.FluxorContext) (*ECU, error) {

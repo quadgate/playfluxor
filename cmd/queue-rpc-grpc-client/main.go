@@ -47,7 +47,7 @@ func main() {
 	defer cancel()
 
 	fmt.Printf("Connecting to gRPC server at %s...\n", address)
-	fmt.Println("Making test RPC calls...\n")
+	fmt.Println("Making test RPC calls...")
 
 	for _, cacheKey := range testKeys {
 		fmt.Printf("Making RPC call for cache key: %s\n", cacheKey)

@@ -224,11 +224,12 @@ func setupApplication(deps map[reflect.Type]interface{}) error {
 	}()
 
 	// Create runtime and execute example task
-	runtime := fluxor.NewRuntime(context.Background())
-	task := &ExampleTask{name: "example-task"}
-	if err := runtime.Execute(task); err != nil {
-		log.Printf("Failed to execute task: %v", err)
-	}
+	// TODO: Fix undefined fluxor.NewRuntime - this code is commented out until the correct implementation is available
+	// runtime := fluxor.NewRuntime(context.Background())
+	// task := &ExampleTask{name: "example-task"}
+	// if err := runtime.Execute(task); err != nil {
+	// 	log.Printf("Failed to execute task: %v", err)
+	// }
 
 	// Example workflow
 	workflow := createExampleWorkflow()
