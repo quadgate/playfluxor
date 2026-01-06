@@ -324,10 +324,9 @@ jobs:
         fi
 
     - name: Test todo-api example
-      working-directory: examples/todo-api
       run: |
-        if [ -f "main.go" ]; then
-          go build -o /tmp/todo-api main.go
+        if [ -f "examples/todo-api/main.go" ]; then
+          go build -o /tmp/todo-api ./examples/todo-api/main.go
           if [ $? -eq 0 ]; then
             echo "✓ todo-api example builds successfully"
           else
