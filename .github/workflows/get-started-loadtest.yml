@@ -85,6 +85,29 @@ jobs:
           exit 1
         fi
 
+    - name: Generate TLS certificates
+      working-directory: cmd/get-started
+      run: |
+        echo "Generating TLS certificates (if needed)..."
+        # Install openssl if not available
+        sudo apt-get update -qq && sudo apt-get install -y openssl > /dev/null 2>&1 || true
+        
+        # Generate certificates if they don't exist
+        if [ ! -f certs/gitvn.com.crt ] || [ ! -f certs/gitvn.com.key ]; then
+          echo "Certificates not found, generating..."
+          chmod +x generate_certs.sh || true
+          ./generate_certs.sh || {
+            echo "Certificate generation script not found or failed, creating certs manually..."
+            mkdir -p certs
+            openssl req -x509 -newkey rsa:2048 -keyout certs/gitvn.com.key -out certs/gitvn.com.crt \
+              -days 365 -nodes -subj "/CN=gitvn.com/O=Fluxor/C=VN" \
+              -addext "subjectAltName=DNS:localhost,DNS:*.gitvn.com,IP:127.0.0.1" 2>/dev/null || true
+          }
+          echo "✓ Certificates generated"
+        else
+          echo "✓ Certificates already exist"
+        fi
+
     - name: Start get-started server
       working-directory: cmd/get-started
       run: |
@@ -155,7 +178,13 @@ jobs:
         echo "Note: This is a load test (lighter load than stress test)"
         
         # Run wrk load test (lighter load than stress test)
-        wrk -t${{ env.TEST_THREADS }} -c${{ env.TEST_CONNECTIONS }} -d${{ env.TEST_DURATION }}s \
+        # Ensure URL is accessible before running wrk
+        if ! curl -s -f http://localhost:8080/health > /dev/null 2>&1; then
+          echo "✗ Server is not accessible, cannot run load test"
+          exit 1
+        fi
+        
+        wrk -t ${{ env.TEST_THREADS }} -c ${{ env.TEST_CONNECTIONS }} -d ${{ env.TEST_DURATION }}s \
           --latency \
           http://localhost:8080/health > /tmp/wrk_results.txt 2>&1 || WRK_EXIT_CODE=$?
         
