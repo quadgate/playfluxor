@@ -1,3 +1,17 @@
+// Copyright (c) 2024-2026 Fluxor Framework
+// All rights reserved.
+//
+// This source code is proprietary and confidential.
+// Unauthorized copying, modification, distribution, or use of this software,
+// via any medium is strictly prohibited without the express written permission
+// of Fluxor Framework.
+//
+// This code is provided as an example for demonstration purposes only.
+// Redistribution or sharing of this source code is not permitted.
+//
+// License: Proprietary - All Rights Reserved
+// For licensing inquiries, please contact: support@fluxor.io
+
 package main
 
 import (
@@ -30,6 +44,15 @@ const (
 	shortCodeLength = 8
 )
 
+// Build-time variables (set via -ldflags during build)
+var (
+	// Copyright information embedded at build time
+	buildCopyright = "Copyright (c) 2024 Fluxor Framework. All Rights Reserved."
+	buildLicense   = "Proprietary - Unauthorized copying, modification, or distribution is prohibited."
+	buildVersion   = "dev"
+	buildTime      = "unknown"
+)
+
 var (
 	logEnabled = true
 )
@@ -52,6 +75,15 @@ func init() {
 		logEnabled = false
 		// Disable all log output
 		log.SetOutput(io.Discard)
+	}
+	
+	// Display copyright notice on startup (even if logging is disabled, show once)
+	if !logEnabled {
+		// Print directly to stderr to ensure copyright is always shown
+		fmt.Fprintf(os.Stderr, "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
+		fmt.Fprintf(os.Stderr, "  %s\n", buildCopyright)
+		fmt.Fprintf(os.Stderr, "  %s\n", buildLicense)
+		fmt.Fprintf(os.Stderr, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n")
 	}
 }
 
@@ -118,6 +150,12 @@ func NewAPIVerticle(service *URLShortenerService, port string) *APIVerticle {
 func (v *APIVerticle) Start(ctx core.FluxorContext) error {
 	if logEnabled {
 		log.Println("API Verticle started")
+		// Display copyright and license notice
+		log.Printf("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+		log.Printf("  %s", buildCopyright)
+		log.Printf("  %s", buildLicense)
+		log.Printf("  Version: %s | Build Time: %s", buildVersion, buildTime)
+		log.Printf("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 	}
 
 	// Create FastHTTPServer with low-latency optimized configuration
