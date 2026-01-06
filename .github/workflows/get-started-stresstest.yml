@@ -159,23 +159,13 @@ jobs:
 
     - name: Install wrk
       run: |
-        echo "Installing wrk..."
-        sudo apt-get update -qq
-        sudo apt-get install -y build-essential libssl-dev git > /dev/null 2>&1
-        git clone https://github.com/wg/wrk.git /tmp/wrk
-        cd /tmp/wrk
-        # Build wrk (ignore exit code in case make runs tests that fail)
-        # The binary should still be built even if tests fail
-        make -j$(nproc) 2>&1 || make 2>&1 || true
-        # Verify the binary was built successfully
-        if [ ! -f wrk ]; then
-          echo "✗ wrk binary not found after build"
-          exit 1
-        fi
-        echo "✓ wrk binary built successfully"
-        sudo cp wrk /usr/local/bin/
+        echo "Installing wrk2 via snap..."
+        # Install wrk2 using snap (faster and more reliable than building from source)
+        sudo snap install wrk2
+        # Create symlink to wrk for compatibility (wrk2 is compatible with wrk commands)
+        sudo ln -sf /snap/bin/wrk2 /usr/local/bin/wrk || true
         # Verify installation works
-        wrk --version
+        wrk --version || wrk2 --version
         echo "✓ wrk installed successfully"
 
     - name: Run stress test
