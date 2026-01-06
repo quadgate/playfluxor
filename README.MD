@@ -45,7 +45,7 @@ Fluxor provides:
 
 - **Event-driven architecture** with EventBus (pub/sub, point-to-point, request-reply)
 - **Verticle-based deployment** model for isolated units of work
-- **n8n-like Workflow Engine** - JSON-defined, event-driven workflows
+- **Workflows Workflow Engine** - JSON-defined, event-driven workflows
 - **Reactive workflows** with composable steps
 - **Future/Promise** abstractions for async operations
 - **High-performance HTTP** server (FastHTTP with CCU-based backpressure)
@@ -167,7 +167,7 @@ workflow := entrypoint.NewWorkflow("my-workflow", step1, step2)
 workflow.Execute(ctx)
 ```
 
-### Workflow Engine (n8n-like)
+### Workflow Engine (Workflows)
 
 Build complex automation workflows using JSON definitions and EventBus:
 
@@ -602,7 +602,7 @@ For complex applications needing advanced DI, see [ARCHITECTURE.md](ARCHITECTURE
 ### Core Features
 - ✅ Event-driven messaging (pub/sub, point-to-point, request-reply)
 - ✅ Verticle deployment model
-- ✅ **n8n-like Workflow Engine** - JSON-defined, event-driven automation
+- ✅ **Workflows Workflow Engine** - JSON-defined, event-driven automation
 - ✅ Reactive workflows
 - ✅ Future/Promise abstractions
 - ✅ Stack-based task execution
@@ -768,7 +768,7 @@ See [`examples/fluxor-project/README.md`](examples/fluxor-project/README.md) for
 
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** - System architecture and design patterns
 - **[docs/PRIMARY_PATTERN.md](docs/PRIMARY_PATTERN.md)** - Recommended MainVerticle pattern
-- **[pkg/workflow/README.md](pkg/workflow/README.md)** - n8n-like Workflow Engine guide
+- **[pkg/workflow/README.md](pkg/workflow/README.md)** - Workflows Workflow Engine guide
 - **[DOCUMENTATION.md](DOCUMENTATION.md)** - Complete API reference and usage guide
 - **[CORE_COMPONENTS.md](CORE_COMPONENTS.md)** - Core components definition and interactions
 - **[COMPONENT_FLOW.md](COMPONENT_FLOW.md)** - Component flow reference and data flow diagrams
