@@ -2,7 +2,7 @@
 
 ## Copyright Notice
 
-Copyright (c) 2024-2028 Fluxor Framework
+Copyright (c) 2024-2028 Doan Cao Khang operation under Fluxor Framework
 
 All rights reserved.
 
