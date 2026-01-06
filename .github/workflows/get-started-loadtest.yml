@@ -1,17 +1,17 @@
-name: Load Test Hellowork1
+name: Load Test Get-Started
 
 on:
   push:
     branches: [ main, develop ]
     paths:
-      - 'examples/fluxor-project/hellowork1/**'
+      - 'cmd/get-started/**'
       - 'pkg/**'
       - 'go.mod'
       - 'go.sum'
   pull_request:
     branches: [ main, develop ]
     paths:
-      - 'examples/fluxor-project/hellowork1/**'
+      - 'cmd/get-started/**'
       - 'pkg/**'
   workflow_dispatch:
     inputs:
@@ -42,7 +42,7 @@ env:
 
 jobs:
   load-test:
-    name: Load Test Hellowork1
+    name: Load Test Get-Started
     runs-on: ubuntu-latest
     timeout-minutes: 10
     
@@ -68,36 +68,35 @@ jobs:
     - name: Download dependencies
       run: go mod download
 
-    - name: Build hellowork1
-      working-directory: examples/fluxor-project/hellowork1
+    - name: Build get-started
+      working-directory: cmd/get-started
       run: |
-        echo "Building hellowork1..."
+        echo "Building get-started..."
         pwd
         ls -la
         
         # Build the example
-        go build -v -o /tmp/hellowork1 main.go
+        go build -v -o /tmp/get-started main.go
         if [ $? -eq 0 ]; then
           echo "✓ Build successful"
-          ls -lh /tmp/hellowork1
+          ls -lh /tmp/get-started
         else
           echo "✗ Build failed"
           exit 1
         fi
 
-    - name: Start hellowork1 server
-      working-directory: examples/fluxor-project/hellowork1
+    - name: Start get-started server
+      working-directory: cmd/get-started
       run: |
-        echo "Starting hellowork1 server..."
+        echo "Starting get-started server..."
         # Copy binary to working directory
-        cp /tmp/hellowork1 ./hellowork1 || true
+        cp /tmp/get-started ./get-started || true
         
-        # Copy required files
-        cp config.json ./config.json || true
-        cp application.properties ./application.properties || true
+        # Copy required files and use HTTP config for testing (port 8080)
+        cp config.docker.json ./config.json || true
         
         # Start server in background
-        ./hellowork1 > /tmp/hellowork1.log 2>&1 &
+        ./get-started > /tmp/get-started.log 2>&1 &
         SERVER_PID=$!
         echo "SERVER_PID=$SERVER_PID" >> $GITHUB_ENV
         
@@ -111,16 +110,16 @@ jobs:
         else
           echo "✗ Server failed to start"
           echo "=== Server Logs ==="
-          cat /tmp/hellowork1.log || true
+          cat /tmp/get-started.log || true
           exit 1
         fi
 
     - name: Wait for server to be ready
       run: |
-        echo "Waiting for server to be ready on port 8083..."
+        echo "Waiting for server to be ready on port 8080..."
         sudo apt-get update -qq && sudo apt-get install -y curl netcat-openbsd > /dev/null 2>&1 || true
         for i in {1..30}; do
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 2 http://localhost:8083/index 2>/dev/null || echo "000")
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 2 http://localhost:8080/health 2>/dev/null || echo "000")
           if [ "$HTTP_CODE" = "200" ]; then
             echo "✓ Server is ready (HTTP 200)"
             break
@@ -128,10 +127,10 @@ jobs:
           echo "Waiting for server... ($i/30) - HTTP code: $HTTP_CODE"
           sleep 1
         done
-        if ! curl -s -f http://localhost:8083/index > /dev/null 2>&1; then
+        if ! curl -s -f http://localhost:8080/health > /dev/null 2>&1; then
           echo "✗ Server failed to respond"
           echo "=== Server Logs ==="
-          cat /tmp/hellowork1.log || true
+          cat /tmp/get-started.log || true
           exit 1
         fi
 
@@ -158,7 +157,7 @@ jobs:
         # Run wrk load test (lighter load than stress test)
         wrk -t${{ env.TEST_THREADS }} -c${{ env.TEST_CONNECTIONS }} -d${{ env.TEST_DURATION }}s \
           --latency \
-          http://localhost:8083/index > /tmp/wrk_results.txt 2>&1 || WRK_EXIT_CODE=$?
+          http://localhost:8080/health > /tmp/wrk_results.txt 2>&1 || WRK_EXIT_CODE=$?
         
         # Display results
         echo "=== Load Test Results ==="
@@ -168,7 +167,7 @@ jobs:
         if ! ps -p $SERVER_PID > /dev/null 2>&1; then
           echo "✗ Server crashed during load test"
           echo "=== Server Logs ==="
-          tail -n 100 /tmp/hellowork1.log || true
+          tail -n 100 /tmp/get-started.log || true
           exit 1
         fi
         
@@ -197,10 +196,10 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: hellowork1-load-test-results-${{ github.sha }}
+        name: get-started-load-test-results-${{ github.sha }}
         path: |
           /tmp/wrk_results.txt
-          /tmp/hellowork1.log
+          /tmp/get-started.log
         retention-days: 30
 
     - name: Stop server gracefully
@@ -222,12 +221,12 @@ jobs:
     - name: Check server logs
       if: always()
       run: |
-        if [ -f /tmp/hellowork1.log ]; then
+        if [ -f /tmp/get-started.log ]; then
           echo "=== Server Logs (last 100 lines) ==="
-          tail -n 100 /tmp/hellowork1.log || true
+          tail -n 100 /tmp/get-started.log || true
           
           # Check for critical errors
-          if grep -iE "fatal|panic|error" /tmp/hellowork1.log | tail -n 20; then
+          if grep -iE "fatal|panic|error" /tmp/get-started.log | tail -n 20; then
             echo "⚠️ Found errors in server logs"
           fi
         fi
@@ -236,7 +235,7 @@ jobs:
       if: success()
       run: |
         echo "## ✅ Load Test Completed Successfully" >> $GITHUB_STEP_SUMMARY
-        echo "- Hellowork1 server built successfully" >> $GITHUB_STEP_SUMMARY
+        echo "- Get-Started server built successfully" >> $GITHUB_STEP_SUMMARY
         echo "- Server started and remained stable" >> $GITHUB_STEP_SUMMARY
         echo "- Load test completed with ${{ env.TEST_CONNECTIONS }} connections" >> $GITHUB_STEP_SUMMARY
         echo "- Results uploaded as artifacts" >> $GITHUB_STEP_SUMMARY
