@@ -20,7 +20,7 @@ const licenseHeader = `// Copyright (c) 2024-2026 Fluxor Framework
 // Redistribution or sharing of this source code is not permitted.
 //
 // License: Proprietary - All Rights Reserved
-// For licensing inquiries, please contact: support@fluxor.io
+// For licensing inquiries, please contact: caokhang91@gmail.com
 
 `
 
@@ -191,17 +191,12 @@ func addLicenseHeader(content string) string {
 		return content
 	}
 
-	// Check if there's already a blank line before package
-	hasBlankLineBefore := packageIndex > 0 && strings.TrimSpace(lines[packageIndex-1]) == ""
-
 	// Build new content
 	var result strings.Builder
 	result.WriteString(licenseHeader)
 	
-	// If there was no blank line before package, add one after license
-	// (license header already ends with blank line)
-	
 	// Add remaining lines starting from package declaration
+	// (license header already ends with blank line)
 	for i := packageIndex; i < len(lines); i++ {
 		result.WriteString(lines[i])
 		if i < len(lines)-1 {

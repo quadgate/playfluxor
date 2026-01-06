@@ -1,21 +1,17 @@
-// Package workflow provides an n8n-like workflow engine using EventBus.
+// Copyright (c) 2024-2026 Fluxor Framework
+// All rights reserved.
 //
-// Workflows are defined as JSON and executed via event-driven nodes.
-// Each node communicates through EventBus, enabling distributed execution.
+// This source code is proprietary and confidential.
+// Unauthorized copying, modification, distribution, or use of this software,
+// via any medium is strictly prohibited without the express written permission
+// of Fluxor Framework.
 //
-// Example workflow:
+// This code is provided as an example for demonstration purposes only.
+// Redistribution or sharing of this source code is not permitted.
 //
-//	{
-//	  "id": "order-processing",
-//	  "nodes": [
-//	    {"id": "trigger", "type": "webhook", "next": ["validate"]},
-//	    {"id": "validate", "type": "function", "next": ["check-stock"]},
-//	    {"id": "check-stock", "type": "condition", "true": ["process"], "false": ["notify-oos"]},
-//	    {"id": "process", "type": "function", "next": ["notify-success"]},
-//	    {"id": "notify-oos", "type": "http", "next": []},
-//	    {"id": "notify-success", "type": "http", "next": []}
-//	  ]
-//	}
+// License: Proprietary - All Rights Reserved
+// For licensing inquiries, please contact: caokhang91@gmail.com
+
 package workflow
 
 import (
