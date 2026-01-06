@@ -1,3 +1,9 @@
+# Copyright (c) 2024-2028 Fluxor Framework
+# All rights reserved.
+#
+#
+# License: Proprietary - All Rights Reserved
+# For licensing inquiries, please contact: caokhang91@gmail.com
 version: '3.8'
 
 services:

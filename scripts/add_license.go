@@ -1,4 +1,4 @@
-// Copyright (c) 2024-2026 Fluxor Framework
+// Copyright (c) 2024-2028 Fluxor Framework
 // All rights reserved.
 //
 // This source code is proprietary and confidential.
@@ -21,7 +21,7 @@ import (
 	"strings"
 )
 
-const licenseHeader = `// Copyright (c) 2024-2026 Fluxor Framework
+const licenseHeader = `// Copyright (c) 2024-2028 Fluxor Framework
 // All rights reserved.
 //
 // This source code is proprietary and confidential.
@@ -171,7 +171,7 @@ func main() {
 // hasLicenseHeader checks if the file already has a license header
 func hasLicenseHeader(content string) bool {
 	// Check for copyright notice
-	if strings.Contains(content, "Copyright (c) 2024-2026 Fluxor Framework") {
+	if strings.Contains(content, "Copyright (c) 2024-2028 Fluxor Framework") {
 		return true
 	}
 	// Check for license line

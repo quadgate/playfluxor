@@ -1,42 +1,21 @@
-# License
+MIT License
 
-## Copyright Notice
+Copyright (c) 2024-2028 Fluxor Framework
 
-Copyright (c) 2024-2026 Fluxor Framework  
-All rights reserved.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-## Proprietary License
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-This source code is proprietary and confidential. Unauthorized copying, modification, distribution, or use of this software, via any medium is strictly prohibited without the express written permission of Fluxor Framework.
-
-## Terms and Conditions
-
-1. **Proprietary Rights**: This software and associated documentation files (the "Software") are the proprietary and confidential property of Fluxor Framework.
-
-2. **Restrictions**: You may NOT:
-   - Copy, modify, or distribute this Software
-   - Use this Software for any commercial purpose without explicit written permission
-   - Reverse engineer, decompile, or disassemble the Software
-   - Remove or alter any proprietary notices or labels on the Software
-   - Share, publish, or redistribute this source code
-
-3. **Demonstration Purposes**: This code is provided as an example for demonstration purposes only. Redistribution or sharing of this source code is not permitted.
-
-4. **No Warranty**: This Software is provided "AS IS", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement.
-
-5. **Limitation of Liability**: In no event shall Fluxor Framework be liable for any claim, damages or other liability, whether in an action of contract, tort or otherwise, arising from, out of or in connection with the Software or the use or other dealings in the Software.
-
-## Licensing Inquiries
-
-For licensing inquiries, please contact:
-
-**Email**: caokhang91@gmail.com
-
-## License Type
-
-**Proprietary - All Rights Reserved**
-
----
-
-*This license applies to all files in this repository unless otherwise specified.*
-
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
