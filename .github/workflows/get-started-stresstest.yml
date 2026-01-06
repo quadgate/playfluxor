@@ -159,11 +159,9 @@ jobs:
 
     - name: Install wrk
       run: |
-        echo "Installing wrk via snap..."
-        # Install wrk using snap (faster and more reliable than building from source)
-        sudo snap install wrk
-        # Create symlink to ensure wrk is in PATH
-        sudo ln -sf /snap/bin/wrk /usr/local/bin/wrk || true
+        echo "Installing wrk via apt..."
+        sudo apt-get update -qq
+        sudo apt install -y wrk
         # Verify installation works
         wrk --version
         echo "✓ wrk installed successfully"
