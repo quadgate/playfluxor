@@ -144,7 +144,7 @@ func (g *gocmd) DeployVerticle(verticle Verticle) (string, error) {
 			return string(deploymentID), err
 		}
 		return string(deploymentID), nil
-	case <-time.After(30 * time.Second):
+	case <-time.After(60 * time.Second):
 		return string(deploymentID), fmt.Errorf("start timeout for deployment %s", deploymentID)
 	}
 }
