@@ -5,7 +5,7 @@ on:
     branches: [ main, develop ]
     paths:
       - 'pkg/**'
-      - 'cmd/**'
+      - 'examples/fluxor-project/api-gateway/**'
       - 'loadtest/**'
       - 'go.mod'
       - 'go.sum'
@@ -13,7 +13,7 @@ on:
     branches: [ main, develop ]
     paths:
       - 'pkg/**'
-      - 'cmd/**'
+      - 'examples/fluxor-project/api-gateway/**'
       - 'loadtest/**'
   workflow_dispatch:
     inputs:
@@ -97,13 +97,14 @@ jobs:
         sudo apt-get install -y k6
         k6 version
 
-    - name: Build enterprise example
+    - name: Build api-gateway example
+      working-directory: examples/fluxor-project/api-gateway
       run: |
-        echo "Building enterprise example..."
-        go build -v -o /tmp/fluxor-enterprise ./cmd/enterprise/main.go
+        echo "Building api-gateway example..."
+        go build -v -o /tmp/api-gateway main.go
         if [ $? -eq 0 ]; then
           echo "✓ Build successful"
-          ls -lh /tmp/fluxor-enterprise
+          ls -lh /tmp/api-gateway
         else
           echo "✗ Build failed"
           exit 1
@@ -126,17 +127,27 @@ jobs:
           exit 1
         fi
 
-    - name: Start enterprise server
+    - name: Start api-gateway server
+      working-directory: examples/fluxor-project/api-gateway
       run: |
-        echo "Starting enterprise server..."
+        echo "Starting api-gateway server..."
+        # Copy binary to working directory
+        cp /tmp/api-gateway ./api-gateway || true
+        
+        # Ensure config.json exists (it should already be in the directory)
+        if [ ! -f config.json ]; then
+          echo "✗ config.json not found"
+          exit 1
+        fi
+        
         # Start server in background
-        /tmp/fluxor-enterprise > /tmp/server.log 2>&1 &
+        ./api-gateway > /tmp/api-gateway.log 2>&1 &
         SERVER_PID=$!
         echo "SERVER_PID=$SERVER_PID" >> $GITHUB_ENV
         
         # Wait for server to initialize
         echo "Waiting for server to initialize..."
-        sleep 15
+        sleep 5
         
         # Check if server is still running
         if ps -p $SERVER_PID > /dev/null 2>&1; then
@@ -149,13 +160,20 @@ jobs:
               echo "✓ Server health check passed"
               break
             fi
-            echo "Waiting for health endpoint... ($i/30)"
+            echo "Waiting for health endpoint... ($i/30) - HTTP code: $HTTP_CODE"
             sleep 1
           done
+          
+          if ! curl -s -f http://localhost:8080/health > /dev/null 2>&1; then
+            echo "✗ Server failed to respond"
+            echo "=== Server Logs ==="
+            cat /tmp/api-gateway.log || true
+            exit 1
+          fi
         else
           echo "✗ Server failed to start"
           echo "=== Server Logs ==="
-          cat /tmp/server.log || true
+          cat /tmp/api-gateway.log || true
           exit 1
         fi
 
@@ -184,7 +202,7 @@ jobs:
         if ! ps -p $SERVER_PID > /dev/null 2>&1; then
           echo "✗ Server crashed during stress test"
           echo "=== Server Logs ==="
-          tail -n 100 /tmp/server.log || true
+          tail -n 100 /tmp/api-gateway.log || true
           exit 1
         fi
         
@@ -234,7 +252,7 @@ jobs:
         path: |
           stress_results.json
           stress_summary.json
-          /tmp/server.log
+          /tmp/api-gateway.log
         retention-days: 30
 
     - name: Stop server gracefully
@@ -256,12 +274,12 @@ jobs:
     - name: Check server logs for errors
       if: always()
       run: |
-        if [ -f /tmp/server.log ]; then
+        if [ -f /tmp/api-gateway.log ]; then
           echo "=== Server Logs (last 100 lines) ==="
-          tail -n 100 /tmp/server.log || true
+          tail -n 100 /tmp/api-gateway.log || true
           
           # Check for critical errors
-          if grep -i "fatal\|panic\|error" /tmp/server.log | tail -n 20; then
+          if grep -i "fatal\|panic\|error" /tmp/api-gateway.log | tail -n 20; then
             echo "⚠️ Found errors in server logs"
           fi
         fi
@@ -271,6 +289,7 @@ jobs:
       run: |
         echo "## ✅ Stress Test Completed Successfully" >> $GITHUB_STEP_SUMMARY
         echo "- Test Type: ${{ env.TEST_TYPE }}" >> $GITHUB_STEP_SUMMARY
+        echo "- API Gateway server built and started successfully" >> $GITHUB_STEP_SUMMARY
         echo "- Server remained stable throughout the test" >> $GITHUB_STEP_SUMMARY
         echo "- Results uploaded as artifacts" >> $GITHUB_STEP_SUMMARY
 
