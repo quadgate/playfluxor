@@ -239,31 +239,23 @@ func TestGoCMD_DeployVerticle_FailFast_StartError(t *testing.T) {
 	gocmd := NewGoCMD(ctx)
 	defer gocmd.Close()
 
-	// Note: Start() runs in a goroutine, so DeployVerticle() returns successfully
-	// even if Start() fails. The deployment state will be FAILED, but DeployVerticle
-	// returns the deployment ID immediately.
+	// DeployVerticle() waits for Start() to complete and returns error if Start() fails
 	id, err := gocmd.DeployVerticle(&failingStartVerticle{})
-	if err != nil {
-		t.Fatalf("DeployVerticle() should return successfully (Start() runs async), got error: %v", err)
+	if err == nil {
+		t.Fatalf("DeployVerticle() should return error when Start() fails, got nil")
 	}
 	if id == "" {
-		t.Fatalf("DeployVerticle() should return deployment ID, got empty")
+		t.Fatalf("DeployVerticle() should return deployment ID even on error, got empty")
 	}
 
-	// Wait a bit for Start() to fail in goroutine
-	time.Sleep(100 * time.Millisecond)
-
-	// Check deployment state - should be FAILED
+	// Deployment should be removed from map on failure
 	state, err := gocmd.GetDeploymentState(id)
-	if err != nil {
-		t.Fatalf("GetDeploymentState() error = %v", err)
-	}
-	if state != StateFailed {
-		t.Errorf("Expected deployment state FAILED, got %v", state)
+	if err == nil {
+		t.Fatalf("GetDeploymentState() should return error for removed deployment, got state: %s", state)
 	}
 
-	// Deployment should still be in map (not removed on async failure)
-	if gocmd.DeploymentCount() != 1 {
-		t.Errorf("expected 1 deployment (failed but still tracked), got %d", gocmd.DeploymentCount())
+	// Deployment should be removed from map on failure
+	if gocmd.DeploymentCount() != 0 {
+		t.Errorf("expected 0 deployments (removed on failure), got %d", gocmd.DeploymentCount())
 	}
 }

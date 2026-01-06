@@ -225,12 +225,8 @@ func (d *Deployment) startEventLoop() {
 					continue
 				}
 				d.setState(StateDeploying)
-				// Reply immediately to avoid timeout for blocking Start() operations
-				// Start() may block (e.g., server.Start()), so we don't wait for it
-				if cmd.reply != nil {
-					cmd.reply <- nil
-				}
-				// Start verticle in goroutine to allow blocking operations
+				// Start verticle and wait for result before replying
+				// This ensures DeployVerticle() returns error if Start() fails
 				go func() {
 					err := d.Verticle.Start(d.fluxorCtx)
 					if err != nil {
@@ -238,6 +234,10 @@ func (d *Deployment) startEventLoop() {
 						d.SetError(err)
 					} else {
 						d.setState(StateRunning)
+					}
+					// Reply with error (or nil if successful) after Start() completes
+					if cmd.reply != nil {
+						cmd.reply <- err
 					}
 				}()
 
