@@ -162,9 +162,13 @@ jobs:
         echo "Installing wrk via apt..."
         sudo apt-get update -qq
         sudo apt install -y wrk
-        # Verify installation works
-        wrk --version
-        echo "✓ wrk installed successfully"
+        # Verify installation works (wrk doesn't support --version, so just check if command exists)
+        if command -v wrk > /dev/null 2>&1; then
+          echo "✓ wrk installed successfully at $(which wrk)"
+        else
+          echo "✗ wrk installation failed"
+          exit 1
+        fi
 
     - name: Run stress test
       run: |
