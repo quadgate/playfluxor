@@ -338,10 +338,9 @@ jobs:
         fi
 
     - name: Test workflow-demo example
-      working-directory: examples/workflow-demo
       run: |
-        if [ -f "main.go" ]; then
-          go build -o /tmp/workflow-demo main.go
+        if [ -f "examples/workflow-demo/main.go" ]; then
+          go build -o /tmp/workflow-demo ./examples/workflow-demo
           if [ $? -eq 0 ]; then
             echo "✓ workflow-demo example builds successfully"
           else
