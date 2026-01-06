@@ -2,7 +2,7 @@
 
 ## Copyright Notice
 
-Copyright (c) 2024-2028 Doan Cao Khang
+Copyright (c) 2024-2026 Doan Cao Khang
 
 All rights reserved.
 
