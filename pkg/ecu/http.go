@@ -19,7 +19,7 @@ func (w *httpServerWrapper) Start() error {
 	// Signal ECU that HTTP server is starting (before blocking call)
 	// Note: Start() will block on ListenAndServe(), so we signal immediately
 	w.ecu.signalHTTPServerStarted()
-	
+
 	// Call the underlying Start() which blocks until server stops
 	err := w.Server.Start()
 	return err
@@ -81,4 +81,3 @@ func (e *ECU) CreateFastHTTPServer(gocmd core.GoCMD, config *web.FastHTTPServerC
 
 	return server, nil
 }
-

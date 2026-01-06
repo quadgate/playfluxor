@@ -450,4 +450,3 @@ func TestCronSpec_InvalidFormat(t *testing.T) {
 	}()
 	Cron("invalid")
 }
-

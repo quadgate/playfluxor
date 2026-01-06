@@ -164,4 +164,3 @@ func ExampleDirectExecution() {
 	fmt.Printf("Duration: %v\n", result.Duration)
 	fmt.Printf("Success: %v\n", result.ExitCode == 0)
 }
-

@@ -19,8 +19,8 @@ import (
 	"fmt"
 	"time"
 
-	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/fluxorio/fluxor/pkg/core"
+	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 // PublisherImpl implements Publisher interface
@@ -167,4 +167,3 @@ func (p *PublisherImpl) Close() error {
 	}
 	return p.channel.Close()
 }
-

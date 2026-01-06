@@ -97,10 +97,10 @@ type SupervisorVerticle struct {
 func NewSupervisor(spec SupervisorSpec) *SupervisorVerticle {
 	return &SupervisorVerticle{
 		BaseVerticle: NewBaseVerticle("supervisor"),
-		spec:          spec,
-		children:      make(map[string]*SupervisedChild),
-		restartCount:  make(map[string][]time.Time),
-		monitorStop:   make(chan struct{}),
+		spec:         spec,
+		children:     make(map[string]*SupervisedChild),
+		restartCount: make(map[string][]time.Time),
+		monitorStop:  make(chan struct{}),
 	}
 }
 
@@ -378,4 +378,3 @@ func (sv *SupervisorVerticle) getChildState(ctx FluxorContext, deploymentID stri
 func (sv *SupervisorVerticle) logger() Logger {
 	return NewDefaultLogger()
 }
-

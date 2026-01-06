@@ -46,9 +46,9 @@ type ExecutionResult struct {
 // NewPHPExecutor creates a new PHP executor with default settings.
 func NewPHPExecutor() *PHPExecutor {
 	return &PHPExecutor{
-		PHPPath:    "php",
-		Timeout:    30 * time.Second,
-		WorkingDir: "",
+		PHPPath:     "php",
+		Timeout:     30 * time.Second,
+		WorkingDir:  "",
 		Environment: nil,
 	}
 }
@@ -190,4 +190,3 @@ func (e *PHPExecutor) SetWorkingDir(dir string) {
 func (e *PHPExecutor) SetEnvironment(env []string) {
 	e.Environment = env
 }
-

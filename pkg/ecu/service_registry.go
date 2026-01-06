@@ -7,26 +7,26 @@ import (
 
 // ServiceInfo represents information about a registered service
 type ServiceInfo struct {
-	Name        string                 // Service name
-	Type        string                 // Service type (verticle, component, etc.)
-	Status      ServiceStatus          // Current status
-	RegisteredAt time.Time             // When service was registered
-	LastHealthCheck time.Time          // Last health check timestamp
-	Metadata    map[string]interface{} // Additional service metadata
-	Dependencies []string              // Service dependencies
-	mu          sync.RWMutex
+	Name            string                 // Service name
+	Type            string                 // Service type (verticle, component, etc.)
+	Status          ServiceStatus          // Current status
+	RegisteredAt    time.Time              // When service was registered
+	LastHealthCheck time.Time              // Last health check timestamp
+	Metadata        map[string]interface{} // Additional service metadata
+	Dependencies    []string               // Service dependencies
+	mu              sync.RWMutex
 }
 
 // ServiceStatus represents the health status of a service
 type ServiceStatus string
 
 const (
-	ServiceStatusStarting   ServiceStatus = "starting"
-	ServiceStatusHealthy    ServiceStatus = "healthy"
-	ServiceStatusUnhealthy  ServiceStatus = "unhealthy"
-	ServiceStatusStopping   ServiceStatus = "stopping"
-	ServiceStatusStopped    ServiceStatus = "stopped"
-	ServiceStatusUnknown    ServiceStatus = "unknown"
+	ServiceStatusStarting  ServiceStatus = "starting"
+	ServiceStatusHealthy   ServiceStatus = "healthy"
+	ServiceStatusUnhealthy ServiceStatus = "unhealthy"
+	ServiceStatusStopping  ServiceStatus = "stopping"
+	ServiceStatusStopped   ServiceStatus = "stopped"
+	ServiceStatusUnknown   ServiceStatus = "unknown"
 )
 
 // ServiceRegistry manages all registered services

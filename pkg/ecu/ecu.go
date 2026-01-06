@@ -100,7 +100,6 @@ func (e *ECU) OnHeartbeatMissed(componentName string, handler func(string, Compo
 	e.OnComponentEvent(componentName+"-heartbeat-missed", handler)
 }
 
-
 // RegisterHTTPServer registers an HTTP server with ECU
 func (e *ECU) RegisterHTTPServer(server web.Server) {
 	e.httpServer = server
@@ -219,4 +218,3 @@ func (w *wrappedServer) Stop() error {
 	w.ecu.triggerEvent("http-server", ComponentStopped, w.ecu.componentHandlers["http-server"])
 	return w.Server.Stop()
 }
-

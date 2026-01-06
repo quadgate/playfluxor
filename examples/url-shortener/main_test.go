@@ -226,4 +226,3 @@ func TestRunMigrations(t *testing.T) {
 		t.Errorf("Expected 2 tables, got %d", count)
 	}
 }
-

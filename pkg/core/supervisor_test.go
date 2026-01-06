@@ -24,8 +24,8 @@ import (
 // testWorkerVerticle is a simple test verticle
 type testWorkerVerticle struct {
 	*BaseVerticle
-	id     string
-	mu     sync.RWMutex
+	id      string
+	mu      sync.RWMutex
 	started bool
 	stopped bool
 }
@@ -477,4 +477,3 @@ func TestSupervisor_Start_FailFast_DoubleStart(t *testing.T) {
 	// Cleanup
 	supervisor.Stop(fluxorCtx)
 }
-

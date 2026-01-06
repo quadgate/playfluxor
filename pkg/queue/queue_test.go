@@ -60,8 +60,8 @@ func TestConfigValidation(t *testing.T) {
 		{
 			name: "invalid config - negative timeout",
 			config: Config{
-				Host:             "localhost",
-				Port:             5672,
+				Host:              "localhost",
+				Port:              5672,
 				ConnectionTimeout: -1 * time.Second,
 			},
 			wantErr: true,
@@ -138,9 +138,9 @@ func TestValidateQueueName(t *testing.T) {
 // TestValidateExchangeName tests exchange name validation
 func TestValidateExchangeName(t *testing.T) {
 	tests := []struct {
-		name    string
+		name     string
 		exchange string
-		wantErr bool
+		wantErr  bool
 	}{
 		{"valid name", "my.exchange", false},
 		{"empty name", "", true},
@@ -188,4 +188,3 @@ func TestComponentCreationInvalidConfig(t *testing.T) {
 // Note: Integration tests requiring actual RabbitMQ server are not included
 // These would require a running RabbitMQ instance and should be in a separate file
 // with build tags like //go:build integration
-

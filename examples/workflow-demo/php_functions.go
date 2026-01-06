@@ -25,25 +25,27 @@ import (
 // It can be registered with workflow.RegisterFunction("executePHP", executePHPScript)
 //
 // Input format:
-//   {
-//     "script": "/path/to/script.php",
-//     "args": ["arg1", "arg2"],
-//     "timeout": "30s",           // optional
-//     "workingDir": "/path",      // optional
-//     "phpPath": "/usr/bin/php",  // optional
-//     "environment": ["KEY=VALUE"] // optional
-//   }
+//
+//	{
+//	  "script": "/path/to/script.php",
+//	  "args": ["arg1", "arg2"],
+//	  "timeout": "30s",           // optional
+//	  "workingDir": "/path",      // optional
+//	  "phpPath": "/usr/bin/php",  // optional
+//	  "environment": ["KEY=VALUE"] // optional
+//	}
 //
 // Output format:
-//   {
-//     "exitCode": 0,
-//     "stdout": "script output",
-//     "stderr": "",
-//     "duration": "1.234s",
-//     "scriptPath": "/path/to/script.php",
-//     "args": ["arg1", "arg2"],
-//     "success": true
-//   }
+//
+//	{
+//	  "exitCode": 0,
+//	  "stdout": "script output",
+//	  "stderr": "",
+//	  "duration": "1.234s",
+//	  "scriptPath": "/path/to/script.php",
+//	  "args": ["arg1", "arg2"],
+//	  "success": true
+//	}
 func executePHPScript(data interface{}) (interface{}, error) {
 	// Parse input data
 	input, ok := data.(map[string]interface{})
@@ -128,4 +130,3 @@ func executePHPScript(data interface{}) (interface{}, error) {
 		"success":    result.ExitCode == 0,
 	}, nil
 }
-

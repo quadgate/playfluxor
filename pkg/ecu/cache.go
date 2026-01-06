@@ -35,4 +35,3 @@ func (e *ECU) CreateRedisCache(redisClient interface{}) (cache.Cache, error) {
 	// TODO: Implement Redis cache creation when Redis client is available
 	return nil, errors.New("Redis cache creation not yet implemented - requires Redis client")
 }
-

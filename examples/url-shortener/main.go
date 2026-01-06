@@ -76,7 +76,7 @@ func init() {
 		// Disable all log output
 		log.SetOutput(io.Discard)
 	}
-	
+
 	// Display copyright notice on startup (even if logging is disabled, show once)
 	if !logEnabled {
 		// Print directly to stderr to ensure copyright is always shown
@@ -162,12 +162,12 @@ func (v *APIVerticle) Start(ctx core.FluxorContext) error {
 	addr := ":" + v.port
 	cfg := &web.FastHTTPServerConfig{
 		Addr:            addr,
-		MaxQueue:        2000,  // Small queue = less wait time (critical for low latency)
-		Workers:         400,   // More workers = faster processing, less queuing
-		ReadTimeout:     3 * time.Second,   // Reduced timeout
-		WriteTimeout:    3 * time.Second,   // Reduced timeout
+		MaxQueue:        2000,            // Small queue = less wait time (critical for low latency)
+		Workers:         400,             // More workers = faster processing, less queuing
+		ReadTimeout:     3 * time.Second, // Reduced timeout
+		WriteTimeout:    3 * time.Second, // Reduced timeout
 		MaxConns:        100000,
-		ReadBufferSize:  2048,  // Smaller buffer = less memory, faster allocation
+		ReadBufferSize:  2048, // Smaller buffer = less memory, faster allocation
 		WriteBufferSize: 2048, // Smaller buffer = less memory, faster allocation
 	}
 	v.server = web.NewFastHTTPServer(ctx.GoCMD(), cfg)
@@ -407,7 +407,7 @@ func generateShortCode() string {
 func extractJSONString(body []byte, key string) string {
 	keyBytes := []byte(`"` + key + `"`)
 	keyLen := len(keyBytes)
-	
+
 	// Find the key in the JSON
 	for i := 0; i < len(body)-keyLen; i++ {
 		if body[i] == keyBytes[0] {
@@ -487,7 +487,7 @@ func buildAnalyticsJSON(a *Analytics) string {
 	buf = append(buf, fmt.Sprintf("%d", a.TotalClicks)...)
 	buf = append(buf, `,"unique_ips":`...)
 	buf = append(buf, fmt.Sprintf("%d", a.UniqueIPs)...)
-	
+
 	// Build clicks array
 	buf = append(buf, `,"clicks":[`...)
 	for i, click := range a.Clicks {
@@ -604,4 +604,3 @@ func (v *APIVerticle) checkDashboardFiles() {
 		log.Println("Dashboard files updated - browser will auto-refresh")
 	}
 }
-

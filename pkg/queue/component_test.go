@@ -49,7 +49,7 @@ func TestQueueComponent_Start_FailFast_NilContext(t *testing.T) {
 	// QueueComponent.doStart() validates nil context and returns error
 	// BaseComponent.Start() calls doStart(), so the nil check in doStart() will catch it
 	err := comp.Start(nil)
-	
+
 	// QueueComponent.doStart() explicitly checks for nil context and returns INVALID_INPUT error
 	// This is tested to document the behavior - nil context validation happens in doStart()
 	if err != nil {
@@ -62,7 +62,7 @@ func TestQueueComponent_Start_FailFast_NilContext(t *testing.T) {
 		// Any error is acceptable - the important thing is it doesn't succeed
 		return
 	}
-	
+
 	// If no error is returned, BaseComponent might handle nil differently
 	// This is documented behavior - QueueComponent.doStart() has the validation
 	t.Log("Start() with nil context - BaseComponent behavior may vary, but doStart() validates")

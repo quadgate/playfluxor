@@ -155,4 +155,3 @@ func (c *QueueComponent) Ping(ctx context.Context) error {
 
 	return nil
 }
-

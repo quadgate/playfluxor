@@ -82,4 +82,3 @@ func (v *FlowListenerVerticle) Stop(ctx core.FluxorContext) error {
 	logger.Info("FlowListenerVerticle Stopped")
 	return v.BaseVerticle.Stop(ctx)
 }
-

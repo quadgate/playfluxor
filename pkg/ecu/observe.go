@@ -21,4 +21,3 @@ func (e *ECU) Metrics() *prometheus.Metrics {
 	defer e.mu.RUnlock()
 	return e.metrics
 }
-

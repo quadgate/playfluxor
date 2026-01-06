@@ -400,4 +400,3 @@ func TestMultiCache_GetTTL(t *testing.T) {
 		}
 	})
 }
-

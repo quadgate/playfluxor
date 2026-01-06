@@ -56,7 +56,7 @@ type executorEntry struct {
 
 // workerPoolEntry represents a registered worker pool
 type workerPoolEntry struct {
-	id  string
+	id   string
 	pool WorkerPool
 }
 
@@ -104,7 +104,7 @@ func RegisterWorkerPool(id string, pool WorkerPool) {
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
 	registry.workerPools[id] = &workerPoolEntry{
-		id:  id,
+		id:   id,
 		pool: pool,
 	}
 }
@@ -193,4 +193,3 @@ func GetDashboardMetrics() DashboardMetrics {
 		Timestamp:   time.Now(),
 	}
 }
-

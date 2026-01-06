@@ -49,4 +49,3 @@ func WithECU(ctx core.FluxorContext, ecu *ECU) {
 func (e *ECU) AttachToContext(ctx core.FluxorContext) {
 	WithECU(ctx, e)
 }
-

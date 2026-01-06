@@ -61,9 +61,9 @@ type WebSocketServer struct {
 	bridge   *core.WebSocketEventBusBridge
 	eventBus core.EventBus
 
-	server    *http.Server
-	mux       *http.ServeMux
-	stopping  int32
+	server   *http.Server
+	mux      *http.ServeMux
+	stopping int32
 
 	// Worker pool and mailbox for connection handling
 	connMailbox      concurrency.Mailbox
@@ -129,18 +129,18 @@ func NewServer(gocmd core.GoCMD, config *ServerConfig) *WebSocketServer {
 	})
 
 	ws := &WebSocketServer{
-		BaseServer:    core.NewBaseServer("websocket-server", gocmd),
-		config:        config,
-		upgrader:      upgrader,
-		connections:   make(map[string]*Connection),
-		handler:       defaultConnectionHandler,
-		server:        server,
-		mux:           mux,
-		connMailbox:   connMailbox,
-		executor:      executor,
-		workers:       config.Workers,
-		maxQueue:      config.MaxQueue,
-		backpressure:  web.NewBackpressureController(normalCapacity, 60),
+		BaseServer:   core.NewBaseServer("websocket-server", gocmd),
+		config:       config,
+		upgrader:     upgrader,
+		connections:  make(map[string]*Connection),
+		handler:      defaultConnectionHandler,
+		server:       server,
+		mux:          mux,
+		connMailbox:  connMailbox,
+		executor:     executor,
+		workers:      config.Workers,
+		maxQueue:     config.MaxQueue,
+		backpressure: web.NewBackpressureController(normalCapacity, 60),
 	}
 
 	// Wire BaseServer hooks
@@ -402,4 +402,3 @@ func (ws *WebSocketServer) tryAcquireConnSlot() bool {
 func (ws *WebSocketServer) releaseConnSlot() {
 	atomic.AddInt64(&ws.activeConns, -1)
 }
-

@@ -138,7 +138,7 @@ func (m *MainVerticle) Start() error {
 
 	logger := core.NewDefaultLogger()
 	logger.Info("Application started - press Ctrl+C to shutdown")
-	
+
 	<-sig
 	logger.Info("Shutdown signal received, stopping application...")
 	return m.Stop()

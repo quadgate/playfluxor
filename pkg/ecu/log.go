@@ -27,4 +27,3 @@ func (e *ECU) CreateLogger() (core.Logger, error) {
 func (e *ECU) CreateJSONLogger() core.Logger {
 	return core.NewJSONLogger()
 }
-

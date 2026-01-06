@@ -127,4 +127,3 @@ func TestServerConfig_CustomValues(t *testing.T) {
 		t.Errorf("MaxConnections = %v, want 100", config.MaxConnections)
 	}
 }
-

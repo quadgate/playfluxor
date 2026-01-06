@@ -256,4 +256,3 @@ func TestConnection_SetPongHandler(t *testing.T) {
 
 	cleanup()
 }
-

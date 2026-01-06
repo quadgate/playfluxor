@@ -86,7 +86,7 @@ func getPropertyCaseInsensitive(props map[string]string, key string) (string, bo
 	if value, ok := props[key]; ok {
 		return value, true
 	}
-	
+
 	// Try case-insensitive match
 	keyLower := strings.ToLower(key)
 	for k, v := range props {
@@ -94,7 +94,7 @@ func getPropertyCaseInsensitive(props map[string]string, key string) (string, bo
 			return v, true
 		}
 	}
-	
+
 	return "", false
 }
 

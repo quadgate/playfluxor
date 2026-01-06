@@ -37,4 +37,3 @@ func (bv *BaseVerticle) Consumer(address string) Consumer {
 	bv.RegisterConsumer(consumer)
 	return consumer
 }
-

@@ -63,4 +63,3 @@ func ValidateExchangeName(name string) error {
 	}
 	return nil
 }
-

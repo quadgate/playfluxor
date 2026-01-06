@@ -122,4 +122,3 @@ func (s *GRPCServer) Stop() error {
 func (s *GRPCServer) Close() error {
 	return s.Stop()
 }
-

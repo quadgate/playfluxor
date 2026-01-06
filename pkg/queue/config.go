@@ -101,10 +101,10 @@ func DefaultConfig() Config {
 		ChannelMax:        0,
 		FrameSize:         0,
 		Retry: &RetryConfig{
-			MaxRetries:     3,
+			MaxRetries:      3,
 			InitialInterval: 1 * time.Second,
-			MaxInterval:    30 * time.Second,
-			Multiplier:     2.0,
+			MaxInterval:     30 * time.Second,
+			Multiplier:      2.0,
 		},
 	}
 }
@@ -147,4 +147,3 @@ func (c *Config) Validate() error {
 	}
 	return nil
 }
-

@@ -18,8 +18,8 @@ import (
 	"context"
 	"fmt"
 
-	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/fluxorio/fluxor/pkg/core"
+	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 // ConsumerConfig configures consumer behavior
@@ -88,15 +88,15 @@ func NewConsumer(conn *Connection) (*ConsumerImpl, error) {
 func (c *ConsumerImpl) Consume(ctx context.Context, queue string, handler MessageHandler) error {
 	// Use default consumer config
 	config := ConsumerConfig{
-		Queue:        queue,
-		ConsumerTag:  "",
-		AutoAck:      false,
-		Exclusive:    false,
-		NoLocal:      false,
-		NoWait:       false,
+		Queue:         queue,
+		ConsumerTag:   "",
+		AutoAck:       false,
+		Exclusive:     false,
+		NoLocal:       false,
+		NoWait:        false,
 		PrefetchCount: 0,
-		PrefetchSize: 0,
-		Global:       false,
+		PrefetchSize:  0,
+		Global:        false,
 	}
 	return c.ConsumeWithConfig(ctx, config, handler)
 }
@@ -182,17 +182,17 @@ func (c *ConsumerImpl) consumeInternal(ctx context.Context, config ConsumerConfi
 
 				// Convert to Delivery
 				msg := &Delivery{
-					Body:         delivery.Body,
-					Headers:      convertHeaders(delivery.Headers),
-					ContentType:  delivery.ContentType,
-					DeliveryTag:  delivery.DeliveryTag,
-					Exchange:     delivery.Exchange,
-					RoutingKey:   delivery.RoutingKey,
-					MessageID:    delivery.MessageId,
-					Timestamp:    delivery.Timestamp,
-					ReplyTo:      delivery.ReplyTo,
+					Body:          delivery.Body,
+					Headers:       convertHeaders(delivery.Headers),
+					ContentType:   delivery.ContentType,
+					DeliveryTag:   delivery.DeliveryTag,
+					Exchange:      delivery.Exchange,
+					RoutingKey:    delivery.RoutingKey,
+					MessageID:     delivery.MessageId,
+					Timestamp:     delivery.Timestamp,
+					ReplyTo:       delivery.ReplyTo,
 					CorrelationID: delivery.CorrelationId,
-					Redelivered:  delivery.Redelivered,
+					Redelivered:   delivery.Redelivered,
 				}
 
 				// Handle message
@@ -250,4 +250,3 @@ func convertHeaders(headers amqp.Table) map[string]string {
 	}
 	return result
 }
-

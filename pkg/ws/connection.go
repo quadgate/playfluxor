@@ -28,14 +28,14 @@ var ErrConnectionClosed = errors.New("websocket connection is closed")
 
 // Connection represents a WebSocket connection
 type Connection struct {
-	conn     *websocket.Conn
-	id       string
-	mu       sync.RWMutex
-	closed   bool
-	onClose  func(*Connection)
+	conn      *websocket.Conn
+	id        string
+	mu        sync.RWMutex
+	closed    bool
+	onClose   func(*Connection)
 	onMessage func(*Connection, []byte)
-	ctx      context.Context
-	cancel   context.CancelFunc
+	ctx       context.Context
+	cancel    context.CancelFunc
 }
 
 // newConnection creates a new connection wrapper
@@ -141,4 +141,3 @@ func (c *Connection) SetPongHandler(h func(string) error) {
 		c.conn.SetPongHandler(h)
 	}
 }
-

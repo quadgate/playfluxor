@@ -51,17 +51,17 @@ type RPCResponse struct {
 
 // RPCClient provides RPC functionality
 type RPCClient struct {
-	publisher   Publisher
-	consumer    Consumer
-	conn        *Connection
-	cache       cache.Cache
+	publisher    Publisher
+	consumer     Consumer
+	conn         *Connection
+	cache        cache.Cache
 	replyHandler ReplyHandler // Optional custom reply handler
 
 	// Pending requests
-	pending     map[string]chan *RPCResponse
-	pendingMu   sync.RWMutex
-	replyQueue  string
-	timeout     time.Duration
+	pending    map[string]chan *RPCResponse
+	pendingMu  sync.RWMutex
+	replyQueue string
+	timeout    time.Duration
 }
 
 // NewRPCClient creates a new RPC client
@@ -160,10 +160,10 @@ func (c *RPCClient) Call(ctx context.Context, requestQueue string, req RPCReques
 
 	// Create request message
 	msg := Message{
-		Body:         req,
-		ReplyTo:      c.replyQueue,
+		Body:          req,
+		ReplyTo:       c.replyQueue,
 		CorrelationID: correlationID,
-		DeliveryMode: 2, // Persistent
+		DeliveryMode:  2, // Persistent
 	}
 
 	// Publish request
@@ -403,4 +403,3 @@ func generateCorrelationID() string {
 	rand.Read(b)
 	return hex.EncodeToString(b)
 }
-

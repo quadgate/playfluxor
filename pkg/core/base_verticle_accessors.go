@@ -55,4 +55,3 @@ func (bv *BaseVerticle) IsStopped() bool {
 	defer bv.mu.RUnlock()
 	return bv.stopped
 }
-

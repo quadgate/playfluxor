@@ -79,4 +79,3 @@ func DefaultServerConfig(addr, path string) *ServerConfig {
 		CheckOrigin:     nil,  // Allow all origins by default
 	}
 }
-

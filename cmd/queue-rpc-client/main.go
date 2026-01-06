@@ -58,7 +58,7 @@ func (v *QueueRPCClientVerticle) Start(ctx core.FluxorContext) error {
 
 	// Setup RabbitMQ connection
 	queueConfig := queue.DefaultConfig()
-	
+
 	// Support connection URL (e.g., amqp://user:pass@host:port/vhost)
 	if url := getEnv("RABBITMQ_URL", ""); url != "" {
 		queueConfig.URL = url
@@ -78,18 +78,18 @@ func (v *QueueRPCClientVerticle) Start(ctx core.FluxorContext) error {
 		queueConfig.Username = getEnv("RABBITMQ_USER", "guest")
 		queueConfig.Password = getEnv("RABBITMQ_PASS", "guest")
 		queueConfig.VHost = getEnv("RABBITMQ_VHOST", "/")
-		
+
 		// Connection timeout
 		if timeoutStr := getEnv("RABBITMQ_TIMEOUT", ""); timeoutStr != "" {
 			if timeout, err := time.ParseDuration(timeoutStr); err == nil {
 				queueConfig.ConnectionTimeout = timeout
 			}
 		}
-		
-		logger.Info(fmt.Sprintf("Connecting to RabbitMQ at %s:%d (vhost: %s, user: %s)", 
+
+		logger.Info(fmt.Sprintf("Connecting to RabbitMQ at %s:%d (vhost: %s, user: %s)",
 			queueConfig.Host, queueConfig.Port, queueConfig.VHost, queueConfig.Username))
 	}
-	
+
 	// TLS configuration
 	if tlsEnabled := getEnv("RABBITMQ_TLS", ""); tlsEnabled == "true" || tlsEnabled == "1" {
 		queueConfig.TLS = &queue.TLSConfig{
@@ -275,7 +275,7 @@ func findProjectRoot() (string, error) {
 	if !filepath.IsAbs(execDir) {
 		execDir, _ = filepath.Abs(execDir)
 	}
-	
+
 	dir = execDir
 	for {
 		goModPath := filepath.Join(dir, "go.mod")
@@ -313,7 +313,7 @@ func loadEnvLocal() error {
 	scanner := bufio.NewScanner(envFile)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
-		
+
 		// Skip empty lines and comments
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -324,13 +324,13 @@ func loadEnvLocal() error {
 		if len(parts) == 2 {
 			key := strings.TrimSpace(parts[0])
 			value := strings.TrimSpace(parts[1])
-			
+
 			// Remove quotes if present
-			if len(value) >= 2 && ((value[0] == '"' && value[len(value)-1] == '"') || 
+			if len(value) >= 2 && ((value[0] == '"' && value[len(value)-1] == '"') ||
 				(value[0] == '\'' && value[len(value)-1] == '\'')) {
 				value = value[1 : len(value)-1]
 			}
-			
+
 			// Only set if not already in environment
 			if os.Getenv(key) == "" {
 				os.Setenv(key, value)
@@ -344,4 +344,3 @@ func loadEnvLocal() error {
 
 	return nil
 }
-

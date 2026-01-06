@@ -254,4 +254,3 @@ func TestWebSocketServer_Stop_WithoutStart(t *testing.T) {
 		t.Logf("Stop() without Start() returned error: %v", err)
 	}
 }
-

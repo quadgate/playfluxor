@@ -143,4 +143,3 @@ func (v *TestMetricsVerticle) Stop(ctx core.FluxorContext) error {
 
 	return v.BaseVerticle.Stop(ctx)
 }
-

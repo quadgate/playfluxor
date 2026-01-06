@@ -15,14 +15,14 @@
 package queue
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"context"
 	"fmt"
 	"os"
 
-	amqp "github.com/rabbitmq/amqp091-go"
 	"github.com/fluxorio/fluxor/pkg/core"
+	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 // Connection represents a RabbitMQ connection
@@ -131,20 +131,20 @@ func NewConnection(config Config) (*Connection, error) {
 	defer cancel()
 
 	logger.Info("Connecting to RabbitMQ", "host", config.Host, "port", config.Port, "vhost", config.VHost)
-	
+
 	// Use a channel to handle the blocking DialConfig with timeout
 	type result struct {
 		conn *amqp.Connection
 		err  error
 	}
 	resultCh := make(chan result, 1)
-	
+
 	// Dial in a goroutine so we can timeout
 	go func() {
 		conn, err := amqp.DialConfig(url, amqpConfig)
 		resultCh <- result{conn: conn, err: err}
 	}()
-	
+
 	// Wait for either connection or timeout
 	var conn *amqp.Connection
 	var err error
@@ -156,12 +156,12 @@ func NewConnection(config Config) (*Connection, error) {
 		conn = res.conn
 		err = res.err
 	}
-	
+
 	if err != nil {
 		logger.Error("Failed to connect to RabbitMQ", "error", err)
 		return nil, fmt.Errorf("fail-fast: rabbitmq connection failed: %w", err)
 	}
-	
+
 	if conn == nil {
 		logger.Error("Connection is nil after DialConfig")
 		return nil, fmt.Errorf("fail-fast: rabbitmq connection is nil")
@@ -231,4 +231,3 @@ func (c *Connection) NotifyClose() <-chan *amqp.Error {
 	}
 	return c.conn.NotifyClose(make(chan *amqp.Error, 1))
 }
-

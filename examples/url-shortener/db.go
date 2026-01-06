@@ -164,4 +164,3 @@ func getBaseURL() string {
 	}
 	return baseURL
 }
-

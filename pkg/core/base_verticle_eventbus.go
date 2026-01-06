@@ -29,4 +29,3 @@ func (bv *BaseVerticle) Send(address string, body interface{}) error {
 	}
 	return bv.eventBus.Send(address, body)
 }
-

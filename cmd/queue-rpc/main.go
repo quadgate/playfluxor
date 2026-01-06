@@ -59,9 +59,9 @@ func (v *QueueRPCServerVerticle) Start(ctx core.FluxorContext) error {
 	// Pre-populate cache with some test data
 	testCtx := context.Background()
 	testData := map[string][]byte{
-		"user:123":  []byte(`{"id": 123, "name": "John Doe", "email": "john@example.com"}`),
+		"user:123":   []byte(`{"id": 123, "name": "John Doe", "email": "john@example.com"}`),
 		"config:app": []byte(`{"app_name": "fluxor", "version": "1.0.0"}`),
-		"data:test": []byte(`{"key": "test", "value": "test_data"}`),
+		"data:test":  []byte(`{"key": "test", "value": "test_data"}`),
 	}
 
 	for key, data := range testData {
@@ -74,7 +74,7 @@ func (v *QueueRPCServerVerticle) Start(ctx core.FluxorContext) error {
 
 	// Setup RabbitMQ connection
 	queueConfig := queue.DefaultConfig()
-	
+
 	// Support connection URL (e.g., amqp://user:pass@host:port/vhost)
 	if url := getEnv("RABBITMQ_URL", ""); url != "" {
 		queueConfig.URL = url
@@ -94,18 +94,18 @@ func (v *QueueRPCServerVerticle) Start(ctx core.FluxorContext) error {
 		queueConfig.Username = getEnv("RABBITMQ_USER", "guest")
 		queueConfig.Password = getEnv("RABBITMQ_PASS", "guest")
 		queueConfig.VHost = getEnv("RABBITMQ_VHOST", "/")
-		
+
 		// Connection timeout
 		if timeoutStr := getEnv("RABBITMQ_TIMEOUT", ""); timeoutStr != "" {
 			if timeout, err := time.ParseDuration(timeoutStr); err == nil {
 				queueConfig.ConnectionTimeout = timeout
 			}
 		}
-		
-		logger.Info(fmt.Sprintf("Connecting to RabbitMQ at %s:%d (vhost: %s, user: %s)", 
+
+		logger.Info(fmt.Sprintf("Connecting to RabbitMQ at %s:%d (vhost: %s, user: %s)",
 			queueConfig.Host, queueConfig.Port, queueConfig.VHost, queueConfig.Username))
 	}
-	
+
 	// TLS configuration
 	if tlsEnabled := getEnv("RABBITMQ_TLS", ""); tlsEnabled == "true" || tlsEnabled == "1" {
 		queueConfig.TLS = &queue.TLSConfig{
@@ -121,22 +121,22 @@ func (v *QueueRPCServerVerticle) Start(ctx core.FluxorContext) error {
 		logger.Error(fmt.Sprintf("Failed to start queue component: %v", err))
 		return fmt.Errorf("failed to start queue component: %w", err)
 	}
-	
+
 	// Verify component is actually started
 	if !v.queueComp.IsStarted() {
 		logger.Error("Queue component Start() returned no error but IsStarted() is false")
 		return fmt.Errorf("queue component start incomplete")
 	}
-	
+
 	logger.Info("Queue component started, waiting for connection to be ready...")
-	
+
 	// Wait a bit for connection to be established (NewConnection might still be running)
 	// Retry ping with backoff
 	maxRetries := 10
 	retryDelay := 100 * time.Millisecond
 	testCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	
+
 	var pingErr error
 	for i := 0; i < maxRetries; i++ {
 		logger.Info(fmt.Sprintf("Pinging RabbitMQ server (attempt %d/%d)...", i+1, maxRetries))
@@ -151,7 +151,7 @@ func (v *QueueRPCServerVerticle) Start(ctx core.FluxorContext) error {
 			retryDelay *= 2 // Exponential backoff
 		}
 	}
-	
+
 	if pingErr != nil {
 		logger.Error(fmt.Sprintf("Connection test failed after %d attempts: %v", maxRetries, pingErr))
 		return fmt.Errorf("failed to connect to RabbitMQ: %w", pingErr)
@@ -292,7 +292,7 @@ func findProjectRoot() (string, error) {
 	if !filepath.IsAbs(execDir) {
 		execDir, _ = filepath.Abs(execDir)
 	}
-	
+
 	dir = execDir
 	for {
 		goModPath := filepath.Join(dir, "go.mod")
@@ -330,7 +330,7 @@ func loadEnvLocal() error {
 	scanner := bufio.NewScanner(envFile)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
-		
+
 		// Skip empty lines and comments
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -341,13 +341,13 @@ func loadEnvLocal() error {
 		if len(parts) == 2 {
 			key := strings.TrimSpace(parts[0])
 			value := strings.TrimSpace(parts[1])
-			
+
 			// Remove quotes if present
-			if len(value) >= 2 && ((value[0] == '"' && value[len(value)-1] == '"') || 
+			if len(value) >= 2 && ((value[0] == '"' && value[len(value)-1] == '"') ||
 				(value[0] == '\'' && value[len(value)-1] == '\'')) {
 				value = value[1 : len(value)-1]
 			}
-			
+
 			// Only set if not already in environment
 			if os.Getenv(key) == "" {
 				os.Setenv(key, value)
@@ -361,4 +361,3 @@ func loadEnvLocal() error {
 
 	return nil
 }
-

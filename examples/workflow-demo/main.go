@@ -227,8 +227,8 @@ func cleanupLogs(data interface{}) (interface{}, error) {
 	spaceFreed := 1024 * 1024 * 100 // 100MB
 
 	result := map[string]interface{}{
-		"target":      target,
-		"cleanedAt":   time.Now().Format(time.RFC3339),
+		"target":       target,
+		"cleanedAt":    time.Now().Format(time.RFC3339),
 		"filesRemoved": filesRemoved,
 		"spaceFreed":   spaceFreed,
 		"status":       "completed",
@@ -267,10 +267,10 @@ func checkUpdates(data interface{}) (interface{}, error) {
 	}
 
 	result := map[string]interface{}{
-		"target":          target,
+		"target":           target,
 		"updatesAvailable": updatesAvailable,
-		"updateCount":     updateCount,
-		"checkedAt":       time.Now().Format(time.RFC3339),
+		"updateCount":      updateCount,
+		"checkedAt":        time.Now().Format(time.RFC3339),
 		"updates": []map[string]interface{}{
 			{
 				"name":    "security-patch",
@@ -316,10 +316,10 @@ func applyUpdates(data interface{}) (interface{}, error) {
 	}
 
 	result := map[string]interface{}{
-		"target":        target,
-		"updatesApplied": int(updateCount),
-		"appliedAt":     time.Now().Format(time.RFC3339),
-		"status":         "completed",
+		"target":          target,
+		"updatesApplied":  int(updateCount),
+		"appliedAt":       time.Now().Format(time.RFC3339),
+		"status":          "completed",
 		"restartRequired": false,
 	}
 
@@ -352,11 +352,11 @@ func verifyUpdates(data interface{}) (interface{}, error) {
 	updatesVerified := time.Now().Unix()%10 != 0
 
 	result := map[string]interface{}{
-		"target":         target,
+		"target":          target,
 		"updatesVerified": updatesVerified,
-		"verifiedAt":     time.Now().Format(time.RFC3339),
-		"healthCheck":    updatesVerified,
-		"testsPassed":    updatesVerified,
+		"verifiedAt":      time.Now().Format(time.RFC3339),
+		"healthCheck":     updatesVerified,
+		"testsPassed":     updatesVerified,
 	}
 
 	// Merge with input data
@@ -390,8 +390,8 @@ func rollbackUpdates(data interface{}) (interface{}, error) {
 	}
 
 	result := map[string]interface{}{
-		"target":      target,
-		"backupId":    backupID,
+		"target":       target,
+		"backupId":     backupID,
 		"rolledBackAt": time.Now().Format(time.RFC3339),
 		"status":       "completed",
 		"message":      "Updates rolled back successfully",
@@ -432,10 +432,10 @@ func completeMaintenance(data interface{}) (interface{}, error) {
 		"duration":      "5m 23s", // Simulated
 		"maintenanceId": fmt.Sprintf("maint-%d", time.Now().Unix()),
 		"summary": map[string]interface{}{
-			"healthCheck":  config["healthy"],
-			"backup":       config["backupSuccess"],
-			"cleanup":      true,
-			"updates":      config["updatesAvailable"],
+			"healthCheck":    config["healthy"],
+			"backup":         config["backupSuccess"],
+			"cleanup":        true,
+			"updates":        config["updatesAvailable"],
 			"updatesApplied": config["updatesApplied"],
 		},
 	}

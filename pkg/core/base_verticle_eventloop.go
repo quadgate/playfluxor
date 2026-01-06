@@ -45,4 +45,3 @@ func (bv *BaseVerticle) RunOnEventLoop(task concurrency.Task) error {
 
 	return eventLoop.Submit(task)
 }
-

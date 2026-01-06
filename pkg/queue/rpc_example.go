@@ -167,4 +167,3 @@ func ExampleRPCWithComponent() {
 		fmt.Printf("Error: %s\n", response.Error)
 	}
 }
-

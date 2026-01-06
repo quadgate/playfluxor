@@ -88,4 +88,3 @@ func (c *Codec) Encode(v interface{}) ([]byte, error) {
 func (c *Codec) Decode(data []byte, v interface{}) error {
 	return ProtobufDecode(data, v)
 }
-

@@ -516,4 +516,3 @@ func TestScheduler_Stop_DuringExecution(t *testing.T) {
 	// Stop should complete (waiting for tasks)
 	// Task may or may not have executed, but scheduler should stop gracefully
 }
-

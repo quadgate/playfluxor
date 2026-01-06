@@ -31,7 +31,7 @@ type PHPTask struct {
 	script   string
 	args     []string
 	resultCh chan *ExecutionResult // Optional result channel for async result retrieval
-	name     string                 // Task name for logging
+	name     string                // Task name for logging
 }
 
 // NewPHPTask creates a new PHP task.
@@ -108,4 +108,3 @@ func (t *PHPTask) Script() string {
 func (t *PHPTask) Args() []string {
 	return t.args
 }
-

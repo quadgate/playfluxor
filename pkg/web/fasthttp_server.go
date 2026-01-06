@@ -199,7 +199,7 @@ func NewFastHTTPServer(gocmd core.GoCMD, config *FastHTTPServerConfig) *FastHTTP
 			MaxConnsPerIP:                 config.MaxConns,
 			ReadBufferSize:                config.ReadBufferSize,
 			WriteBufferSize:               config.WriteBufferSize,
-			DisableHeaderNamesNormalizing: true,  // Optimized for low latency - skip header normalization
+			DisableHeaderNamesNormalizing: true, // Optimized for low latency - skip header normalization
 			NoDefaultServerHeader:         true,
 			ReduceMemoryUsage:             false, // Must be false when RequestCtx is passed through channels
 		},
