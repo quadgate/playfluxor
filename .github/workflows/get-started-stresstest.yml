@@ -159,13 +159,13 @@ jobs:
 
     - name: Install wrk
       run: |
-        echo "Installing wrk2 via snap..."
-        # Install wrk2 using snap (faster and more reliable than building from source)
-        sudo snap install wrk2
-        # Create symlink to wrk for compatibility (wrk2 is compatible with wrk commands)
-        sudo ln -sf /snap/bin/wrk2 /usr/local/bin/wrk || true
+        echo "Installing wrk via snap..."
+        # Install wrk using snap (faster and more reliable than building from source)
+        sudo snap install wrk
+        # Create symlink to ensure wrk is in PATH
+        sudo ln -sf /snap/bin/wrk /usr/local/bin/wrk || true
         # Verify installation works
-        wrk --version || wrk2 --version
+        wrk --version
         echo "✓ wrk installed successfully"
 
     - name: Run stress test
