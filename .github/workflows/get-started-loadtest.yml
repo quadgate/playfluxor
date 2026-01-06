@@ -75,8 +75,8 @@ jobs:
         pwd
         ls -la
         
-        # Build the example
-        go build -v -o /tmp/get-started main.go
+        # Build the entire package (not just main.go)
+        go build -v -o /tmp/get-started .
         if [ $? -eq 0 ]; then
           echo "✓ Build successful"
           ls -lh /tmp/get-started
