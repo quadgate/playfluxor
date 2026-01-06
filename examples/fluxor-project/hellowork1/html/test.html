@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Page - {{.app.title}}</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 2rem;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            text-align: center;
+        }
+        h1 {
+            color: #f5576c;
+        }
+        .hot-reload {
+            background: #28a745;
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 5px;
+            margin-top: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔥 Hot Reload Test Page</h1>
+        <p>This file was created AFTER the server started!</p>
+        <div class="hot-reload">
+            <strong>✅ Auto-detected and loaded!</strong>
+        </div>
+        <p><strong>Service:</strong> {{.service.name}}</p>
+        <p><strong>Timestamp:</strong> {{.timestamp}}</p>
+        <p><a href="/index">← Back to Home</a></p>
+    </div>
+</body>
+</html>
+
