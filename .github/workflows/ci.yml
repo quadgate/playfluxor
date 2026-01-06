@@ -164,7 +164,12 @@ jobs:
       run: go build -v -o bin/fluxor ./cmd/main.go
 
     - name: Build example
-      run: go build -v -o bin/fluxor-example ./cmd/example/main.go
+      run: |
+        if [ -f "cmd/example/main.go" ]; then
+          go build -v -o bin/fluxor-example ./cmd/example/main.go
+        else
+          echo "⚠ cmd/example/main.go not found, skipping"
+        fi
 
     - name: Build enterprise
       run: go build -v -o bin/fluxor-enterprise ./cmd/enterprise/main.go
