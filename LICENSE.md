@@ -3,7 +3,6 @@
 ## Copyright Notice
 
 Copyright (c) 2024-2028 Fluxor Framework
-Doan Cao Khang  
 All rights reserved.
 
 ## Proprietary License
