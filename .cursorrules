@@ -1,0 +1,327 @@
+# Fluxor Project Rules for Cursor AI
+
+## Project Overview
+
+Fluxor is an **Enterprise Event-Driven Runtime Engine for Go**, inspired by Vert.x and OTP (Erlang). It is NOT a Go HTTP framework, CRUD library, or API Gateway. Think **Vert.x / OTP**, not `net/http`.
+
+### Core Identity
+- **Event-driven runtime engine** with structural concurrency
+- **Enterprise backend framework** focused on robustness, predictability, and performance
+- **Vert.x-style semantics** on top of Go (event loops, worker isolation, event bus, deployment model, backpressure)
+
+## Project Structure
+
+```
+fluxor-homework/
+├── pkg/              # Core packages (library code)
+│   ├── core/         # Base classes, concurrency primitives, EventBus, Verticle
+│   ├── web/          # HTTP server (FastHTTP), routing, middleware
+│   ├── workflow/     # Workflow engine (n8n-like)
+│   ├── fx/           # Sugar Dev pattern (Express.js-like syntax)
+│   ├── entrypoint/   # MainVerticle bootstrapper
+│   ├── observability/# Prometheus, OpenTelemetry
+│   └── ...
+├── cmd/              # Application entry points
+│   ├── get-started/  # Example HTTPS server (50k+ RPS)
+│   ├── enterprise/   # Enterprise example
+│   └── ...
+├── examples/         # Example applications
+│   ├── url-shortener/
+│   ├── todo-api/
+│   └── fluxor-project/
+├── dashboard/        # React/TypeScript dashboard
+├── home/             # React/TypeScript landing page
+└── .github/workflows/# CI/CD workflows
+```
+
+## Core Principles (NON-NEGOTIABLE)
+
+### 1. Reactor (Event Loop)
+- **One reactor = one goroutine**
+- **Sequential execution** - events processed one at a time
+- **Bounded mailbox** - fixed size queue
+- **MUST NOT block** - blocking operations go to WorkerPool
+- **Mailbox full ⇒ fast failure** (ErrBackpressure)
+- **No goroutine per event** - events are queued, not spawned
+
+### 2. WorkerPool (executeBlocking)
+- **Fixed-size pool** - bounded worker goroutines
+- **Bounded queue** - prevents unbounded memory growth
+- **Explicit usage** - for blocking/CPU-heavy work only
+- **No unbounded goroutine spawning** - all blocking work goes through WorkerPool
+
+### 3. Event Bus
+- **In-process message bus** - publish/subscribe pattern
+- **Handlers ALWAYS execute on reactors** - never on worker threads
+- **No shared mutable state** - communicate via messages
+- **Timeouts + correlation IDs required** - for request-reply patterns
+
+### 4. Runtime
+- **Deploy Components** (Verticle-style) - components are deployed, not instantiated
+- **Each component bound to exactly one reactor** - no shared reactors
+- **Start/Stop executed on reactor** - lifecycle on event loop
+- **Panic in component MUST NOT crash process** - isolate failures
+
+## Coding Conventions
+
+### Go Style Guide
+- Follow **standard Go conventions** (gofmt, golint)
+- Use **golangci-lint** for code quality
+- **Error handling**: Always return errors, never panic (except in tests)
+- **Naming**: 
+  - Exported types/functions: PascalCase
+  - Unexported: camelCase
+  - Constants: PascalCase or UPPER_SNAKE_CASE
+- **Package names**: lowercase, single word, descriptive
+
+### Base Classes Pattern (Premium Pattern)
+- **Always use base classes** when available (BaseVerticle, BaseService, BaseHandler)
+- **Override hook methods** (`doStart`, `doStop`, `doHandle`), not public methods
+- **Template Method Pattern**: Base class defines skeleton, hooks customize behavior
+- **Composition over inheritance**: Embed base classes, don't override public methods
+
+Example:
+```go
+type MyVerticle struct {
+    *core.BaseVerticle
+    // custom fields
+}
+
+func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
+    // Custom initialization - this is a hook method
+    return nil
+}
+```
+
+### Error Handling
+- **Return errors**, don't panic (except in tests)
+- **Use structured errors** with context
+- **Fail fast** on backpressure (return ErrBackpressure)
+- **Log errors** with context (request ID, component name)
+
+### Testing
+- **Unit tests**: Test individual components in isolation
+- **Integration tests**: Test with real EventBus, WorkerPool
+- **Test files**: `*_test.go` in same package
+- **Coverage**: Aim for >80% coverage on critical paths
+- **Table-driven tests**: Use for multiple test cases
+
+## Package-Specific Guidelines
+
+### pkg/core
+- **Base classes**: BaseVerticle, BaseService, BaseHandler, BaseComponent
+- **Concurrency primitives**: Reactor, WorkerPool, EventBus
+- **Lifecycle management**: Start/Stop patterns
+- **Never block reactor**: All blocking work → WorkerPool
+
+### pkg/web
+- **FastHTTP server**: Use `web.FastHTTPServer` for high performance
+- **Routing**: Use `web.FastRouter` with `GETFast`, `POSTFast`, etc.
+- **Middleware**: Chain middleware for auth, logging, etc.
+- **Request context**: Use `web.FastRequestContext` for request handling
+- **Performance**: Target 100k+ RPS for `/ping` endpoint
+
+### pkg/workflow
+- **JSON-defined workflows**: Similar to n8n
+- **Event-driven execution**: Nodes communicate via EventBus
+- **Built-in nodes**: HTTP, condition, loop, transform, function
+- **Custom functions**: Register Go functions as workflow nodes
+
+### pkg/fx (Sugar Dev)
+- **Express.js-like syntax**: Function-based APIs for Node.js developers
+- **Dependency injection**: Use `fx.New` with providers/invokers
+- **Simpler than Verticle pattern**: Use for rapid prototyping
+
+### pkg/entrypoint
+- **MainVerticle pattern**: Recommended for main applications
+- **Config injection**: Config automatically injected into verticles
+- **Signal handling**: Graceful shutdown on SIGINT/SIGTERM
+- **EventBus customization**: Can swap to NATS/clustered EventBus
+
+## Performance Requirements
+
+### Performance Gate (MANDATORY)
+- **Endpoint**: `GET /ping`
+- **Target**: **≥ 100,000 requests/sec**
+- **Overload handling**: Return HTTP 503 immediately on backpressure
+
+### Backpressure
+- **Detect overload**: Monitor queue size, worker utilization
+- **Fail fast**: Return ErrBackpressure when overloaded
+- **No unbounded queues**: All queues must have max size
+- **Circuit breaker**: Consider for external dependencies
+
+## Frontend Guidelines
+
+### React/TypeScript (dashboard/, home/)
+- **TypeScript**: Strict mode enabled
+- **React patterns**: Functional components, hooks
+- **Styling**: Use CSS modules or styled-components
+- **State management**: Context API or Zustand (if needed)
+- **Build tool**: Vite
+- **Code style**: ESLint + Prettier
+
+## Testing Requirements
+
+### Unit Tests
+- **Test files**: `*_test.go` in same package
+- **Table-driven**: Use for multiple scenarios
+- **Mocking**: Use interfaces for testability
+- **Coverage**: Critical paths >80%
+
+### Integration Tests
+- **Real components**: Test with actual EventBus, WorkerPool
+- **End-to-end**: Test complete workflows
+- **CI/CD**: All tests must pass in GitHub Actions
+
+## CI/CD
+
+### GitHub Actions
+- **Workflows**: Located in `.github/workflows/`
+- **Linting**: golangci-lint
+- **Testing**: `go test -v ./...`
+- **Building**: Build binaries and Docker images
+- **Load testing**: wrk, k6 for performance validation
+
+## Common Patterns
+
+### Creating a Verticle
+```go
+type MyVerticle struct {
+    *core.BaseVerticle
+    // custom fields
+}
+
+func NewMyVerticle() *MyVerticle {
+    return &MyVerticle{
+        BaseVerticle: core.NewBaseVerticle("my-verticle"),
+    }
+}
+
+func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
+    // Initialize
+    consumer := v.Consumer("my.address")
+    consumer.Handler(func(ctx core.FluxorContext, msg core.Message) error {
+        // Handle message
+        return nil
+    })
+    return nil
+}
+
+func (v *MyVerticle) doStop(ctx core.FluxorContext) error {
+    // Cleanup
+    return nil
+}
+```
+
+### Creating an HTTP Server
+```go
+func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
+    cfg := web.DefaultFastHTTPServerConfig(":8080")
+    server := web.NewFastHTTPServer(ctx.GoCMD(), cfg)
+    router := server.FastRouter()
+    
+    router.GETFast("/health", func(c *web.FastRequestContext) error {
+        return c.JSON(200, map[string]any{"status": "ok"})
+    })
+    
+    return server.Start()
+}
+```
+
+### Using EventBus
+```go
+// Publish (fire-and-forget)
+v.Publish("my.address", data)
+
+// Send (request-reply)
+reply, err := v.Send("my.address", data, 5*time.Second)
+
+// Consumer
+consumer := v.Consumer("my.address")
+consumer.Handler(func(ctx core.FluxorContext, msg core.Message) error {
+    return msg.Reply("response")
+})
+```
+
+### Using WorkerPool (Blocking Work)
+```go
+// Execute blocking work
+result, err := ctx.GoCMD().ExecuteBlocking(func() (interface{}, error) {
+    // This runs on worker thread, not reactor
+    return doBlockingWork(), nil
+}, 10*time.Second)
+```
+
+## Anti-Patterns (DO NOT DO)
+
+### ❌ Blocking Reactor
+```go
+// BAD: Blocking on reactor
+func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
+    time.Sleep(5 * time.Second) // NEVER DO THIS
+    return nil
+}
+```
+
+### ❌ Unbounded Goroutines
+```go
+// BAD: Spawning unbounded goroutines
+func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
+    for {
+        go process() // NEVER DO THIS
+    }
+}
+```
+
+### ❌ Shared Mutable State
+```go
+// BAD: Shared state without synchronization
+type MyVerticle struct {
+    counter int // Race condition!
+}
+```
+
+### ❌ Override Public Methods
+```go
+// BAD: Overriding Start instead of doStart
+func (v *MyVerticle) Start(ctx core.FluxorContext) error {
+    // This breaks the template method pattern
+}
+```
+
+## When Contributing
+
+1. **Read existing code** - Understand patterns before adding new code
+2. **Use base classes** - Don't reinvent the wheel
+3. **Follow conventions** - Match existing code style
+4. **Write tests** - New code needs tests
+5. **Update docs** - Update README if adding features
+6. **Check CI/CD** - Ensure workflows pass
+
+## JSON as Runtime-Native Type
+
+- **Type**: `type JSON map[string]any` (in pkg/core)
+- **APIs**: `ctx.JSON`, `ctx.JSONCached`, `ctx.JSONBytes`
+- **Usage**: Treat JSON as first-class runtime type, not just serialization format
+- **encoding/json**: Use as fallback only when needed
+
+## Summary
+
+Fluxor is an **event-driven runtime engine**, not a web framework. Key principles:
+- ✅ Reactor pattern (event loops, no blocking)
+- ✅ WorkerPool for blocking work
+- ✅ EventBus for communication
+- ✅ Verticle deployment model
+- ✅ Backpressure handling
+- ✅ Base classes (Premium Pattern)
+- ✅ Performance: 100k+ RPS target
+
+When suggesting code, always:
+1. Use base classes when available
+2. Never block the reactor
+3. Use EventBus for communication
+4. Handle backpressure
+5. Write tests
+6. Follow Go conventions
+
