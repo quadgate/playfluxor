@@ -192,15 +192,28 @@ jobs:
         echo "=== Stress Test Results ==="
         cat /tmp/wrk_results.txt
         
-        # Check if server is still running
-        if ! ps -p $SERVER_PID > /dev/null 2>&1; then
-          echo "✗ Server crashed during stress test"
+        # Check if server is still running and responding
+        SERVER_OK=false
+        if ps -p $SERVER_PID > /dev/null 2>&1; then
+          # Process is running, check if it's responding
+          if curl -s -f http://localhost:8080/health > /dev/null 2>&1; then
+            SERVER_OK=true
+          fi
+        fi
+        
+        if [ "$SERVER_OK" = "false" ]; then
+          echo "✗ Server crashed or stopped responding during stress test"
           echo "=== Server Logs ==="
           tail -n 100 /tmp/get-started.log || true
+          # Check for deployment timeout errors in logs
+          if grep -q "start timeout for deployment" /tmp/get-started.log 2>/dev/null; then
+            echo "⚠️  Deployment timeout detected in logs (server may have exited due to this)"
+            echo "Note: This might be a false positive if server was handling requests successfully"
+          fi
           exit 1
         fi
         
-        echo "✓ Server remained stable during stress test"
+        echo "✓ Server remained stable and responsive during stress test"
         
         # Parse and summarize results
         if [ -f /tmp/wrk_results.txt ]; then
@@ -232,18 +245,34 @@ jobs:
 
     - name: Stop server gracefully
       if: always()
+      working-directory: cmd/get-started
       run: |
-        if [ -n "$SERVER_PID" ]; then
-          echo "Stopping server gracefully (PID: $SERVER_PID)..."
-          # Send SIGTERM for graceful shutdown
-          kill -TERM $SERVER_PID 2>/dev/null || true
-          sleep 3
-          # Force kill if still running
-          if ps -p $SERVER_PID > /dev/null 2>&1; then
-            echo "Force stopping server..."
-            kill -9 $SERVER_PID 2>/dev/null || true
+        # Use shutdown script if available, otherwise fallback to direct kill
+        if [ -f ./shutdown.sh ]; then
+          echo "Using shutdown script..."
+          chmod +x ./shutdown.sh || true
+          SERVER_PID=$SERVER_PID ./shutdown.sh || {
+            echo "Shutdown script failed, trying direct kill..."
+            if [ -n "$SERVER_PID" ]; then
+              kill -TERM $SERVER_PID 2>/dev/null || true
+              sleep 3
+              if ps -p $SERVER_PID > /dev/null 2>&1; then
+                kill -9 $SERVER_PID 2>/dev/null || true
+              fi
+            fi
+          }
+        else
+          # Fallback: direct kill
+          if [ -n "$SERVER_PID" ]; then
+            echo "Stopping server gracefully (PID: $SERVER_PID)..."
+            kill -TERM $SERVER_PID 2>/dev/null || true
+            sleep 3
+            if ps -p $SERVER_PID > /dev/null 2>&1; then
+              echo "Force stopping server..."
+              kill -9 $SERVER_PID 2>/dev/null || true
+            fi
+            echo "✓ Server stopped"
           fi
-          echo "✓ Server stopped"
         fi
 
     - name: Check server logs
