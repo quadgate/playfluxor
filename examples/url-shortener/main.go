@@ -115,7 +115,7 @@ func main() {
 	service := NewURLShortenerService(db)
 
 	// Create Fluxor application
-	app, err := entrypoint.NewMainVerticleWithoutConfig()
+	app, err := entrypoint.NewMainVerticle("")
 	if err != nil {
 		log.Fatalf("Failed to create app: %v", err)
 	}
