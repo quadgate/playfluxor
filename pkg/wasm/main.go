@@ -12,6 +12,8 @@
 // License: Proprietary - All Rights Reserved
 // For licensing inquiries, please contact: caokhang91@gmail.com
 
+//go:build js && wasm
+
 package main
 
 import (

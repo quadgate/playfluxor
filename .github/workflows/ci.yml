@@ -24,7 +24,7 @@ jobs:
           - github.com/fluxorio/fluxor/pkg/core
           - github.com/fluxorio/fluxor/pkg/core/concurrency
           - github.com/fluxorio/fluxor/pkg/config
-          - github.com/fluxorio/fluxor/pkg/db
+          - github.com/fluxorio/fluxor/pkg/datanas
           - github.com/fluxorio/fluxor/pkg/fluxor
           - github.com/fluxorio/fluxor/pkg/fx
           - github.com/fluxorio/fluxor/pkg/web
