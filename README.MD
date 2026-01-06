@@ -1,797 +1,382 @@
-# Fluxor
+# URL Shortener Service
 
- A reactive framework for Go, inspired by Vert.x and Node.js async patterns. Fluxor enables building scalable, event-driven applications using the verticle pattern.
+A high-performance URL shortener service with basic analytics, built with Go and the Fluxor framework.
 
-## Quick Start (Primary Pattern)
+> **Location:** This example is located in `examples/url-shortener/`
 
-```go
-package main
+## Features
 
-import (
-    "log"
-    "github.com/fluxorio/fluxor/pkg/entrypoint"
-    "github.com/fluxorio/fluxor/pkg/core"
-)
+- ✅ **URL Shortening**: Create short URLs from long URLs
+- ✅ **Custom Codes**: Support for custom short codes
+- ✅ **Analytics**: Track clicks, unique IPs, and access patterns
+- ✅ **Fast Redirects**: Efficient URL redirection with click tracking
+- ✅ **Health Checks**: Built-in health check endpoint
+- ✅ **Dockerized**: Ready-to-use Docker container
+- ✅ **Kubernetes Ready**: Complete K8s manifests included
+- ✅ **CI/CD**: GitHub Actions for linting and testing
 
-func main() {
-    // 1. Create app with config
-    app, err := entrypoint.NewMainVerticle("config.json")
-    if err != nil {
-        log.Fatal(err)
-    }
+## Technical Specifications
 
-    // 2. Deploy verticles (order matters)
-    app.DeployVerticle(NewApiVerticle())
-    app.DeployVerticle(NewWorkerVerticle())
+### Architecture
+- **Language**: Go 1.24
+- **Framework**: PlayFluxor (event-driven runtime)
+- **HTTP Server**: FastHTTP (valyala/fasthttp)
+- **Database**: SQLite (can be easily switched to PostgreSQL)
+- **Storage**: File-based SQLite database
 
-    // 3. Start and block (handles SIGINT/SIGTERM)
-    app.Start()
-}
-```
+### API Endpoints
 
-> **📖 See [docs/PRIMARY_PATTERN.md](docs/PRIMARY_PATTERN.md) for the complete guide.**
+#### `POST /api/shorten`
+Create a short URL from a long URL.
 
-## Why This Pattern?
-
-| Feature | Description |
- new
-| **Config-driven** | Load from JSON/YAML, auto-inject to verticles |
-| **Lifecycle-aware** | Graceful start/stop, signal handling built-in |
-| **Cluster-ready** | Swap to NATS EventBus with one option |
-
-## Overview
-
-Fluxor provides:
-
-- **Event-driven architecture** with EventBus (pub/sub, point-to-point, request-reply)
-- **Verticle-based deployment** model for isolated units of work
-- **Workflows Workflow Engine** - JSON-defined, event-driven workflows
-- **Reactive workflows** with composable steps
-- **Future/Promise** abstractions for async operations
-- **High-performance HTTP** server (FastHTTP with CCU-based backpressure)
-- **Cluster EventBus** via NATS/JetStream
-
-## Architecture
-
-```
-pkg/
-  core/            - Vertx, EventBus, Verticle, FluxorContext
-  entrypoint/      - MainVerticle, Future/Promise, Workflows
-  web/             - FastHTTPServer, Router, Backpressure
-  fx/              - Dependency injection (alternative pattern)
-  lite/            - Minimal implementation (~500 LOC)
-
-examples/
-  fluxor-project/  - Complete microservices example:
-    - api-gateway/      - API Gateway with HTTP endpoints
-    - payment-service/  - Payment service (HTTP + EventBus)
-    - flox-service/     - Flow processing service
-    - hellowork1/       - Full-featured service (templates, workflows, AI)
-    - all-in-one/       - All services in single process
-    - common/           - Shared contracts and models
-  todo-api/        - Complete REST API example
-```
-
-## Minimal (acyclic) architecture (optional)
-
-If you want a very small dependency graph (no circular dependencies) closer to the “4 package” layout, see:
-- `pkg/lite/core`: `Component`, `Bus`, `WorkerPool`, `FluxorContext`
-- `pkg/lite/fx`: HTTP-friendly context helpers (`Ok`, `Error`)
-- `pkg/lite/web`: `Router` + `HttpVerticle`
-- `pkg/lite/fluxor`: `App` runtime (`Deploy`, `Run`)
-
-Run the demo:
-
-```bash
-go run ./cmd/lite
-```
-
-## Lite-fast (fasthttp, high-RPS)
-
-If your target is **hundreds of thousands of RPS**, use the fasthttp-based lite variant:
-
-```bash
-go run ./cmd/litefast
-```
-
-Load test (example with `wrk`):
-
-```bash
-wrk -t8 -c512 -d30s http://127.0.0.1:8080/ping
-```
-
-Practical notes for high RPS:
-- Prefer **`Text`** responses over JSON for peak throughput.
-- Keep handlers allocation-free; avoid capturing request context into goroutines.
-- Set OS limits (ulimit), pin CPU, and tune `GOMAXPROCS` for your machine.
-
-## Core Concepts
-
-### Verticles
-
-Verticles are isolated units of deployment, similar to Vert.x verticles:
-
-```go
-type MyVerticle struct{}
-
-func (v *MyVerticle) Start(ctx core.FluxorContext) error {
-    // Initialize verticle
-    consumer := ctx.EventBus().Consumer("my.address")
-    handler := func(ctx core.FluxorContext, msg core.Message) error {
-        // Handle message
-        return nil
-    }
-    consumer.Handler(handler)
-    return nil
-}
-
-func (v *MyVerticle) Stop(ctx core.FluxorContext) error {
-    // Cleanup
-    return nil
-}
-```
-
-### Event Bus
-
-The event bus provides publish-subscribe and point-to-point messaging:
-
-```go
-import (
-    "time"
-    "github.com/fluxorio/fluxor/pkg/core"
-)
-
-// Publish (broadcast)
-eventBus.Publish("news.feed", "Breaking news!")
-
-// Send (point-to-point)
-eventBus.Send("processor.queue", data)
-
-
-### Reactive Workflows
-
-Create composable reactive workflows:
-
-```go
-step1 := entrypoint.NewStep("step1", func(ctx context.Context, data interface{}) (interface{}, error) {
-    // Process data
-    return result, nil
-})
-
-step2 := entrypoint.NewStep("step2", func(ctx context.Context, data interface{}) (interface{}, error) {
-    // Process with previous result
-    return result, nil
-})
-
-workflow := entrypoint.NewWorkflow("my-workflow", step1, step2)
-workflow.Execute(ctx)
-```
-
-### Workflow Engine (Workflows)
-
-Build complex automation workflows using JSON definitions and EventBus:
-
-```go
-import "github.com/fluxorio/fluxor/pkg/workflow"
-
-// Create workflow verticle
-wfVerticle := workflow.NewWorkflowVerticle(&workflow.WorkflowVerticleConfig{
-    HTTPAddr: ":8081", // Optional HTTP API
-})
-
-// Register custom functions
-wfVerticle.RegisterFunction("processOrder", func(data interface{}) (interface{}, error) {
-    order := data.(map[string]interface{})
-    order["processed"] = true
-    return order, nil
-})
-
-app.DeployVerticle(wfVerticle)
-```
-
-**Workflow JSON Definition:**
-
+**Request:**
 ```json
 {
-  "id": "order-processing",
-  "name": "Order Processing",
-  "nodes": [
-    {"id": "start", "type": "manual", "next": ["validate"]},
-    {"id": "validate", "type": "condition",
-     "config": {"field": "amount", "operator": "gt", "value": 0},
-     "trueNext": ["process"], "falseNext": ["reject"]},
-    {"id": "process", "type": "function",
-     "config": {"function": "processOrder"},
-     "next": ["notify"]},
-    {"id": "notify", "type": "http",
-     "config": {"url": "https://api.example.com/notify", "method": "POST"}}
+  "url": "https://example.com/very/long/url",
+  "custom_code": "optional-custom-code"
+}
+```
+
+**Response:**
+```json
+{
+  "short_url": "http://localhost:8080/abc12345",
+  "original_url": "https://example.com/very/long/url"
+}
+```
+
+#### `GET /:code`
+Redirect to the original URL. Automatically tracks clicks.
+
+**Response:** HTTP 302 Redirect
+
+#### `GET /api/analytics/:code`
+Get analytics for a short URL.
+
+**Response:**
+```json
+{
+  "short_code": "abc12345",
+  "original_url": "https://example.com/very/long/url",
+  "created_at": "2024-01-01T00:00:00Z",
+  "total_clicks": 42,
+  "unique_ips": 15,
+  "clicks": [
+    {
+      "id": 1,
+      "short_code": "abc12345",
+      "ip_address": "127.0.0.1",
+      "user_agent": "Mozilla/5.0...",
+      "clicked_at": "2024-01-01T00:00:00Z"
+    }
   ]
 }
 ```
 
-**Built-in Node Types:**
+#### `GET /health`
+Health check endpoint.
 
-| Category | Types |
-|----------|-------|
-| **Triggers** | `manual`, `webhook`, `schedule`, `event` |
-| **Actions** | `function`, `http`, `eventbus`, `set`, `code` |
-| **Flow Control** | `condition`, `switch`, `split`, `merge`, `loop`, `wait` |
-| **Utility** | `filter`, `map`, `reduce`, `noop`, `error` |
-
-**Programmatic Builder:**
-
-```go
-wf := workflow.NewWorkflowBuilder("my-workflow", "My Workflow").
-    AddNode("start", "manual").Next("process").Done().
-    AddNode("process", "function").
-        Config(map[string]interface{}{"function": "myFunc"}).
-        Retry(3).Timeout(30*time.Second).Done().
-    Build()
-
-wfVerticle.Engine().RegisterWorkflow(wf)
-```
-
-See [pkg/workflow/README.md](pkg/workflow/README.md) for complete documentation.
-
-### Futures and Promises
-
-Handle asynchronous operations:
-
-```go
-future := entrypoint.NewFuture()
-
-future.OnSuccess(func(result interface{}) {
-    // Handle success
-})
-
-future.OnFailure(func(err error) {
-    // Handle error
-})
-
-// Complete the future
-future.Complete("result")
-
-// Or use a promise
-promise := entrypoint.NewPromise()
-promise.Complete("result")
-```
-
-### Runtime
-
-The runtime manages task execution and verticle deployment:
-
-```go
-runtime := entrypoint.NewRuntime(ctx)
-
-// Deploy verticle
-runtime.Deploy(verticle)
-
-// Execute task
-task := &MyTask{}
-runtime.Execute(task)
-```
-
-### Request ID Tracking
-
-Fluxor automatically tracks request IDs for observability:
-
-```go
-// Request ID is automatically generated/extracted and propagated
-// No middleware needed - handled automatically by FastHTTPServer
-
-// Access request ID in handlers
-router.GETFast("/api/data", func(ctx *web.FastRequestContext) error {
-    requestID := ctx.RequestID()
-    // Request ID is automatically included in EventBus messages
-    // and set in X-Request-ID response header
-    return ctx.JSON(200, map[string]interface{}{
-        "data": data,
-        "request_id": requestID,
-    })
-})
-```
-
-### Health & Metrics
-
-Built-in health and metrics endpoints:
-
-```go
-// Health check endpoint
-router.GETFast("/health", func(ctx *web.FastRequestContext) error {
-    return ctx.JSON(200, map[string]interface{}{
-        "status": "UP",
-    })
-})
-
-// Readiness check with metrics
-router.GETFast("/ready", func(ctx *web.FastRequestContext) error {
-    metrics := server.Metrics()
-    ready := metrics.QueueUtilization < 90.0 && metrics.CCUUtilization < 90.0
-    statusCode := 200
-    if !ready {
-        statusCode = 503
-    }
-    return ctx.JSON(statusCode, map[string]interface{}{
-        "ready": ready,
-        "metrics": metrics,
-    })
-})
-
-// Detailed metrics endpoint
-router.GETFast("/api/metrics", func(ctx *web.FastRequestContext) error {
-    metrics := server.Metrics()
-    return ctx.JSON(200, metrics)
-})
-```
-
-### CCU-based Backpressure
-
-Configure server capacity with utilization targets:
-
-```go
-// Configure for 67% utilization (leaves 33% headroom for spikes)
-maxCCU := 5000
-utilizationPercent := 67
-config := web.CCUBasedConfigWithUtilization(":8080", maxCCU, utilizationPercent)
-server := web.NewFastHTTPServer(vertx, config)
-// Server automatically returns 503 when capacity exceeded
-```
-
-## Usage Examples
-
-### Example 1: Simple Service (Local EventBus)
-
-```go
-package main
-
-import (
-    "log"
-    "github.com/fluxorio/fluxor/pkg/entrypoint"
-)
-
-func main() {
-    // Simple: Local EventBus (in-memory)
-    app, err := entrypoint.NewMainVerticle("config.json")
-    if err != nil {
-        log.Fatal(err)
-    }
-
-    app.DeployVerticle(NewApiVerticle())
-    app.Start()
-}
-```
-
-### Example 2: Cluster Service (NATS EventBus)
-
-```go
-package main
-
-import (
-    "context"
-    "log"
-    "github.com/fluxorio/fluxor/pkg/core"
-    "github.com/fluxorio/fluxor/pkg/entrypoint"
-)
-
-func main() {
-    // Cluster: NATS EventBus for distributed services
-    app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
-        EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
-            natsCfg, _ := cfg["nats"].(map[string]any)
-            return core.NewClusterEventBusJetStream(ctx, gocmd, core.ClusterJetStreamConfig{
-                URL:     natsCfg["url"].(string),
-                Prefix:  natsCfg["prefix"].(string),
-                Service: "api-gateway",
-            })
-        },
-    })
-    if err != nil {
-        log.Fatal(err)
-    }
-
-    app.DeployVerticle(NewApiVerticle())
-    app.Start()
-}
-```
-
-### Example 3: Premium Pattern (BaseVerticle)
-
-```go
-package main
-
-import (
-    "github.com/fluxorio/fluxor/pkg/core"
-    "github.com/fluxorio/fluxor/pkg/web"
-)
-
-// Premium Pattern: Embed BaseVerticle for lifecycle management
-type ApiVerticle struct {
-    *core.BaseVerticle // Embed for lifecycle hooks
-    server *web.FastHTTPServer
-}
-
-func NewApiVerticle() *ApiVerticle {
-    return &ApiVerticle{
-        BaseVerticle: core.NewBaseVerticle("api-gateway"),
-    }
-}
-
-func (v *ApiVerticle) Start(ctx core.FluxorContext) error {
-    // Call base Start first
-    if err := v.BaseVerticle.Start(ctx); err != nil {
-        return err
-    }
-
-    // Setup HTTP server
-    gocmd := ctx.GoCMD()
-    v.server = web.NewFastHTTPServer(gocmd, web.DefaultFastHTTPServerConfig(":8080"))
-    
-    router := v.server.FastRouter()
-    router.GETFast("/health", func(c *web.FastRequestContext) error {
-        return c.JSON(200, map[string]any{"status": "ok"})
-    })
-
-    return v.server.Start()
-}
-
-func (v *ApiVerticle) Stop(ctx core.FluxorContext) error {
-    if v.server != nil {
-        v.server.Stop()
-    }
-    return v.BaseVerticle.Stop(ctx)
-}
-```
-
-### Example 4: Hybrid Service (HTTP + EventBus)
-
-```go
-type PaymentVerticle struct {
-    *core.BaseVerticle
-    server *web.FastHTTPServer
-    bus    core.EventBus
-}
-
-func (v *PaymentVerticle) Start(ctx core.FluxorContext) error {
-    if err := v.BaseVerticle.Start(ctx); err != nil {
-        return err
-    }
-
-    v.bus = ctx.EventBus()
-    
-    // Setup HTTP server
-    v.server = web.NewFastHTTPServer(ctx.GoCMD(), web.DefaultFastHTTPServerConfig(":8081"))
-    router := v.server.FastRouter()
-    router.GETFast("/health", func(c *web.FastRequestContext) error {
-        return c.JSON(200, map[string]any{"status": "ok"})
-    })
-
-    // Setup EventBus consumer
-    consumer := v.bus.Consumer("payments.authorize")
-    consumer.Handler(func(c core.FluxorContext, msg core.Message) error {
-        // Process payment request
-        return msg.Reply(map[string]any{"ok": true})
-    })
-
-    return v.server.Start()
-}
-```
-
-### Example 5: Contract-Based Communication
-
-```go
-// common/contracts/events.go
-package contracts
-
-const AddressPaymentsAuthorize = "payments.authorize"
-
-type PaymentAuthorizeRequest struct {
-    PaymentID string `json:"paymentId"`
-    UserID    string `json:"userId"`
-    Amount    int64  `json:"amount"`
-    Currency  string `json:"currency"`
-}
-
-type PaymentAuthorizeReply struct {
-    OK     bool   `json:"ok"`
-    AuthID string `json:"authId,omitempty"`
-    Error  string `json:"error,omitempty"`
-}
-
-// api-gateway/verticles/api_gateway.go
-func (v *ApiVerticle) Start(ctx core.FluxorContext) error {
-    router.POSTFast("/payments/authorize", func(c *web.FastRequestContext) error {
-        var req contracts.PaymentAuthorizeRequest
-        if err := c.BindJSON(&req); err != nil {
-            return c.JSON(400, map[string]any{"error": "invalid_request"})
-        }
-
-        // Request-reply via EventBus
-        reply, err := c.EventBus.Request(contracts.AddressPaymentsAuthorize, req, 2*time.Second)
-        if err != nil {
-            return c.JSON(502, map[string]any{"error": "service_unavailable"})
-        }
-
-        var resp contracts.PaymentAuthorizeReply
-        core.JSONDecode(reply.Body().([]byte), &resp)
-        return c.JSON(200, resp)
-    })
-}
-```
-
-### Complete Examples
-
-See `examples/fluxor-project/` for complete working examples:
-
-- **`api-gateway/`** - API Gateway service with HTTP endpoints
-- **`payment-service/`** - Payment service with HTTP + EventBus consumer
-- **`flox-service/`** - Flow processing service
-- **`hellowork1/`** - Full-featured service with:
-  - File-based routing
-  - Go template engine
-  - Properties configuration
-  - Workflow engine integration
-  - AI chat functionality
-  - Rate limiting
-- **`all-in-one/`** - All services in single process
-- **`hellowork/`** - Event listener service
-
-**Run examples:**
-```bash
-# Start NATS server
-nats-server -js -p 4222
-
-# Run API Gateway
-cd examples/fluxor-project/api-gateway
-go run .
-
-# Run Payment Service (separate terminal)
-cd examples/fluxor-project/payment-service
-go run .
-
-# Or run all-in-one
-cd examples/fluxor-project/all-in-one
-go run .
-```
-
-### With NATS Cluster EventBus
-
-```go
-import (
-    "context"
-    "github.com/fluxorio/fluxor/pkg/core"
-    "github.com/fluxorio/fluxor/pkg/entrypoint"
-)
-
-func main() {
-    app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
-        EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
-            natsCfg, _ := cfg["nats"].(map[string]any)
-            return core.NewClusterEventBusJetStream(ctx, gocmd, core.ClusterJetStreamConfig{
-                URL:     natsCfg["url"].(string),
-                Prefix:  natsCfg["prefix"].(string),
-                Service: "api-gateway",
-            })
-        },
-    })
-    if err != nil {
-        log.Fatal(err)
-    }
-
-    app.DeployVerticle(NewApiVerticle())
-    app.DeployVerticle(NewWorkerVerticle())
-    app.Start()
-}
-```
-
-**config.json:**
+**Response:**
 ```json
 {
-  "nats": {
-    "url": "nats://127.0.0.1:4222",
-    "prefix": "myapp"
-  }
+  "status": "UP",
+  "service": "url-shortener"
 }
 ```
 
-### Alternative: FX Dependency Injection
+## Prerequisites
 
-For complex applications needing advanced DI, see [ARCHITECTURE.md](ARCHITECTURE.md#application-initialization).
+- Go 1.24 or later
+- Docker (optional, for containerized deployment)
+- Kubernetes cluster (optional, for K8s deployment)
 
-## Features
+## Local Development
 
-### Core Features
-- ✅ Event-driven messaging (pub/sub, point-to-point, request-reply)
-- ✅ Verticle deployment model
-- ✅ **Workflows Workflow Engine** - JSON-defined, event-driven automation
-- ✅ Reactive workflows
-- ✅ Future/Promise abstractions
-- ✅ Stack-based task execution
-- ✅ Dependency injection
-- ✅ High-performance HTTP server (FastHTTP with CCU-based backpressure)
-- ✅ Non-blocking I/O patterns
-- ✅ Request ID tracking and propagation
-- ✅ Comprehensive metrics collection
-- ✅ JSON encoding/decoding (standard library, swappable behind `core.JSONEncode/JSONDecode`)
-- ✅ Structured logging infrastructure
+### Running Locally
 
-### Enterprise Features (Production-Ready)
-- ✅ **OpenTelemetry distributed tracing** - Jaeger, Zipkin, and Stdout exporters
-- ✅ **Prometheus metrics export** - `/metrics` endpoint with custom metrics
-- ✅ **JWT/OAuth2 authentication** - Token-based auth with customizable claims
-- ✅ **RBAC authorization** - Role-based access control middleware
-- ✅ **Security headers middleware** - HSTS, CSP, X-Frame-Options, etc.
-- ✅ **CORS middleware** - Configurable cross-origin resource sharing
-- ✅ **Rate limiting** - Token bucket algorithm with IP-based limiting
-- ✅ **Configuration management** - YAML/JSON with environment variable overrides
-- ✅ **Enhanced health checks** - Database, HTTP, and custom health checks
-- ✅ **Express-like middleware** - Composable middleware chain
-- ✅ **Database connection pooling** - HikariCP-equivalent pooling for Go
-- ✅ **Structured logging** - JSON logging with contextual fields
-
-## Installation
-
+1. **Clone the repository:**
 ```bash
-go get github.com/fluxorio/fluxor
+cd examples/url-shortener
 ```
 
-## Quick Start
-
-### Simple Example
-
+2. **Set environment variables (optional):**
 ```bash
-# Run the basic example
-go run cmd/example/main.go
+export PORT=8080
+export DB_PATH=urlshortener.db
+export BASE_URL=http://localhost:8080
 ```
 
-### Load Testing
-
-Performance testing with k6 load testing framework:
-
+3. **Run the service:**
 ```bash
-# Install k6
-brew install k6  # macOS (see loadtest/README.md for other platforms)
-
-# Run the enterprise example
-go run cmd/enterprise/main.go
-
-# Run load test (10k concurrent users)
-k6 run loadtest/load-test.js
-
-# Run spike test (sudden burst)
-k6 run loadtest/spike-test.js
-
-# Run stress test (find breaking point)
-k6 run loadtest/stress-test.js
+go run .
 ```
 
-**Performance Benchmarks:**
-- **227,000 requests/second** (single endpoint)
-- **4.4µs P95 latency** under normal load
-- **50,000+ RPS** sustained throughput
-- **3,350 concurrent users** normal capacity (single instance)
-- **10,000+ concurrent users** with horizontal scaling
-
-See [PERFORMANCE.md](PERFORMANCE.md) for complete performance guide and tuning recommendations.
-
-### Enterprise Example (Production-Ready)
-
-The enterprise example demonstrates ALL production features in one comprehensive application:
-
+Or build and run:
 ```bash
-# Run the enterprise example
-go run cmd/enterprise/main.go
-
-# Or build and run
-go build -o enterprise cmd/enterprise/main.go
-./enterprise
+go build -o url-shortener .
+./url-shortener
 ```
 
-**Features demonstrated in the enterprise example:**
-- OpenTelemetry distributed tracing with Jaeger
-- Prometheus metrics export
-- JWT authentication with token generation
-- RBAC authorization (user/admin roles)
-- CORS and security headers
-- IP-based rate limiting
-- Database connection pooling
-- Structured JSON logging
-- Enhanced health checks
-- Express-like middleware chain
-- Graceful shutdown
+The service will start on `http://localhost:8080`
 
-**Endpoints available:**
-- `GET /` - Welcome page with feature list
-- `GET /health` - Basic health check
-- `GET /ready` - Readiness probe
-- `GET /health/detailed` - Detailed health with dependency checks
-- `GET /metrics` - Prometheus metrics
-- `POST /api/auth/login` - Get JWT token
-- `GET /api/users` - List users (requires JWT)
-- `GET /api/admin/metrics` - Server metrics (requires admin role)
+### Testing
 
-See [`cmd/enterprise/README.md`](cmd/enterprise/README.md) for complete documentation.
-
-## Examples
-
-### `examples/fluxor-project/` - Complete Microservices Example
-
-A comprehensive example demonstrating real-world patterns:
-
-**Services:**
-- **`api-gateway/`** - HTTP API Gateway that routes requests to backend services via EventBus
-- **`payment-service/`** - Payment processing service (HTTP + EventBus consumer)
-- **`flox-service/`** - Flow processing service with HTTP endpoints
-- **`hellowork1/`** - Full-featured service demonstrating:
-  - File-based routing (auto-routing from `html/` folder structure)
-  - Go template engine with properties injection
-  - Structured configuration (`application.properties` + `config.json`)
-  - Workflow engine integration
-  - AI chat functionality
-  - Rate limiting per IP
-  - Performance optimizations (ETag, gzip, caching)
-- **`hellowork/`** - Event listener service consuming from EventBus
-- **`all-in-one/`** - All services deployed in a single process
-
-**Patterns Demonstrated:**
-- ✅ MainVerticle pattern with cluster EventBus (NATS)
-- ✅ BaseVerticle premium pattern (lifecycle management)
-- ✅ Hybrid services (HTTP + EventBus consumers)
-- ✅ Contract-based communication (shared `common/contracts/`)
-- ✅ Configuration management (JSON + properties)
-- ✅ Phase-based initialization
-- ✅ Request-reply messaging
-- ✅ Pub/sub event broadcasting
-
-**Quick Start:**
+From the `examples/url-shortener` directory, run the test suite:
 ```bash
-# Start NATS server
-nats-server -js -p 4222
-
-# Option 1: Run services separately (distributed)
-cd examples/fluxor-project/api-gateway && go run .
-cd examples/fluxor-project/payment-service && go run .  # Separate terminal
-
-# Option 2: Run all-in-one (single process)
-cd examples/fluxor-project/all-in-one && go run .
-
-# Test API Gateway
-curl -X POST http://127.0.0.1:8080/payments/authorize \
-  -H 'content-type: application/json' \
-  -d '{"paymentId":"p_123","userId":"u_1","amount":1200,"currency":"VND"}'
+go test -v ./...
 ```
 
-See [`examples/fluxor-project/README.md`](examples/fluxor-project/README.md) for detailed documentation.
+Run tests with coverage:
+```bash
+go test -v -coverprofile=coverage.out ./...
+go tool cover -html=coverage.out
+```
 
-## Documentation
+### Example Usage
 
-### Core Documentation
+**Shorten a URL:**
+```bash
+curl -X POST http://localhost:8080/api/shorten \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/very/long/url"}'
+```
 
-- **[ARCHITECTURE.md](ARCHITECTURE.md)** - System architecture and design patterns
-- **[docs/PRIMARY_PATTERN.md](docs/PRIMARY_PATTERN.md)** - Recommended MainVerticle pattern
-- **[pkg/workflow/README.md](pkg/workflow/README.md)** - Workflows Workflow Engine guide
-- **[DOCUMENTATION.md](DOCUMENTATION.md)** - Complete API reference and usage guide
-- **[CORE_COMPONENTS.md](CORE_COMPONENTS.md)** - Core components definition and interactions
-- **[COMPONENT_FLOW.md](COMPONENT_FLOW.md)** - Component flow reference and data flow diagrams
-- **[BUILD_AND_TEST.md](BUILD_AND_TEST.md)** - Build and test guide
-- **[MIGRATION_GUIDE.md](MIGRATION_GUIDE.md)** - Migration guide for Java/Node.js developers
+**Access the short URL:**
+```bash
+curl -L http://localhost:8080/abc12345
+```
 
-### Enterprise Features (Day2)
+**Get analytics:**
+```bash
+curl http://localhost:8080/api/analytics/abc12345
+```
 
-- **[OBSERVABILITY.md](OBSERVABILITY.md)** - Observability guide (logging, metrics, tracing)
-- **[SECURITY.md](SECURITY.md)** - Security guide (authentication, authorization, headers, CORS, rate limiting)
+## Docker Deployment
 
-### Operations (Day 3)
+### Build the Docker Image
 
-- **[DAY_N_OPERATIONS.md](DAY_N_OPERATIONS.md)** - Day N operations guide (scaling, troubleshooting, incident response, capacity planning, backup/recovery)
+From the repository root:
+```bash
+docker build -f examples/url-shortener/Dockerfile -t url-shortener:latest .
+```
 
-### Additional Guides
+**Note:** The Dockerfile expects the build context to be the repository root, and it builds from `./cmd/url-shortener`. If your code is in `examples/url-shortener`, you may need to update the Dockerfile build command to `./examples/url-shortener` instead.
 
-- **[DATABASE_POOLING.md](DATABASE_POOLING.md)** - Database connection pooling guide (HikariCP equivalent)
-- **[BASE_CLASSES.md](pkg/core/BASE_CLASSES.md)** - Premium Pattern base classes documentation
-- **[NODEJS_APPROACH.md](NODEJS_APPROACH.md)** - Node.js developer guide
-- **[DEVX_EXPERIENCE.md](DEVX_EXPERIENCE.md)** - Developer experience guide
+Alternatively, build from the `examples/url-shortener` directory with a custom Dockerfile that uses the correct path.
+
+### Run with Docker
+
+```bash
+docker run -d \
+  -p 8080:8080 \
+  -e PORT=8080 \
+  -e BASE_URL=http://localhost:8080 \
+  -v $(pwd)/examples/url-shortener/data:/data \
+  --name url-shortener \
+  url-shortener:latest
+```
+
+### Docker Compose (Optional)
+
+Create a `docker-compose.yml` in `examples/url-shortener`:
+
+```yaml
+version: '3.8'
+services:
+  url-shortener:
+    build:
+      context: ../..
+      dockerfile: examples/url-shortener/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - BASE_URL=http://localhost:8080
+      - DB_PATH=/data/urlshortener.db
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+```
+
+Run with:
+```bash
+cd examples/url-shortener
+docker-compose up -d
+```
+
+## Kubernetes Deployment
+
+### Prerequisites
+
+- Kubernetes cluster (v1.20+)
+- kubectl configured
+- Storage class for PersistentVolumeClaim (optional)
+
+### Deploy to Kubernetes
+
+1. **Update ConfigMap** with your domain:
+```bash
+# Edit examples/url-shortener/k8s/configmap.yaml and set base-url
+kubectl apply -f examples/url-shortener/k8s/configmap.yaml
+```
+
+2. **Create PersistentVolumeClaim:**
+```bash
+kubectl apply -f examples/url-shortener/k8s/pvc.yaml
+```
+
+3. **Deploy the application:**
+```bash
+kubectl apply -f examples/url-shortener/k8s/deployment.yaml
+kubectl apply -f examples/url-shortener/k8s/service.yaml
+```
+
+4. **Optional: Deploy Ingress:**
+```bash
+# Edit examples/url-shortener/k8s/ingress.yaml with your domain
+kubectl apply -f examples/url-shortener/k8s/ingress.yaml
+```
+
+### Verify Deployment
+
+```bash
+# Check pods
+kubectl get pods -l app=url-shortener
+
+# Check service
+kubectl get svc url-shortener
+
+# Check logs
+kubectl logs -l app=url-shortener -f
+```
+
+### Scaling
+
+Scale the deployment:
+```bash
+kubectl scale deployment url-shortener --replicas=5
+```
+
+**Note:** When scaling, each pod will have its own database file. For production, consider:
+- Using a shared database (PostgreSQL)
+- Using a distributed storage solution
+- Implementing database replication
+
+## Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `PORT` | HTTP server port | `8080` |
+| `DB_PATH` | Path to SQLite database file | `urlshortener.db` |
+| `BASE_URL` | Base URL for short links | `http://localhost:8080` |
+
+## Database Schema
+
+### URLs Table
+```sql
+CREATE TABLE urls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    short_code TEXT NOT NULL UNIQUE,
+    original_url TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### Clicks Table
+```sql
+CREATE TABLE clicks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    short_code TEXT NOT NULL,
+    ip_address TEXT,
+    user_agent TEXT,
+    clicked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (short_code) REFERENCES urls(short_code) ON DELETE CASCADE
+);
+```
+
+## Production Considerations
+
+### Database
+For production, consider switching to PostgreSQL:
+
+1. Update `examples/url-shortener/main.go` to use PostgreSQL driver
+2. Update connection string
+3. Update SQL queries if needed (SQLite and PostgreSQL have minor differences)
+
+### Performance
+- The service uses FastHTTP for high performance
+- SQLite is suitable for moderate traffic
+- For high traffic, use PostgreSQL with connection pooling
+- Consider adding Redis for caching frequently accessed URLs
+
+### Security
+- Add rate limiting to prevent abuse
+- Validate and sanitize input URLs
+- Implement authentication for analytics endpoints
+- Use HTTPS in production
+- Add CORS headers if needed
+
+### Monitoring
+- Health check endpoint: `/health`
+- Add Prometheus metrics (can extend with Fluxor's observability package)
+- Set up logging aggregation
+- Monitor database size and performance
+
+## CI/CD
+
+GitHub Actions workflow (`.github/workflows/ci.yml`) includes:
+- **Linting**: golangci-lint
+- **Testing**: Unit tests with coverage
+- **Building**: Binary and Docker image builds
+
+The workflow runs on:
+- Push to main/master/develop branches
+- Pull requests to main/master/develop branches
+
+**Note:** The CI/CD workflow should be configured to build from `examples/url-shortener` directory.
+
+## Troubleshooting
+
+### Database Locked
+If you see "database is locked" errors:
+- Ensure only one instance is writing to the database
+- For multiple instances, use PostgreSQL or a distributed database
+
+### Port Already in Use
+```bash
+# Find process using port 8080
+lsof -i :8080
+
+# Kill the process or use a different port
+export PORT=8081
+```
+
+### Kubernetes Pods Not Starting
+```bash
+# Check pod status
+kubectl describe pod <pod-name>
+
+# Check logs
+kubectl logs <pod-name>
+
+# Check PVC
+kubectl get pvc
+```
 
 ## License
 
-MIT
+This project is part of the Fluxor framework.
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Add tests
+5. Ensure linting passes
+6. Submit a pull request
+
+## Support
+
+For issues and questions, please open an issue in the repository.
 
