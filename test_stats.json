@@ -1,0 +1,137 @@
+{
+  "scan_duration_ms": 8267,
+  "total_files": 821,
+  "total_lines": 107970,
+  "code_lines": 62978,
+  "test_files": 93,
+  "test_lines": 14812,
+  "test_coverage_percent": 23.519324208453746,
+  "go_code_files": 482,
+  "go_code_lines": 32986,
+  "go_test_files": 93,
+  "go_test_lines": 14812,
+  "go_coverage": {
+    "test_coverage_percent": 44.90389862365852,
+    "test_to_code_ratio": 2.2269781258439103,
+    "test_lines_per_100_code": 44.90389862365852
+  },
+  "languages": {
+    "Batch": {
+      "Files": 9,
+      "TotalLines": 950,
+      "CodeLines": 822,
+      "CommentLines": 0,
+      "BlankLines": 128,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "CSS": {
+      "Files": 4,
+      "TotalLines": 1034,
+      "CodeLines": 887,
+      "CommentLines": 53,
+      "BlankLines": 94,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "Go": {
+      "Files": 575,
+      "TotalLines": 67269,
+      "CodeLines": 47798,
+      "CommentLines": 9261,
+      "BlankLines": 10210,
+      "TestFiles": 93,
+      "TestLines": 19004
+    },
+    "HTML": {
+      "Files": 28,
+      "TotalLines": 8409,
+      "CodeLines": 7863,
+      "CommentLines": 71,
+      "BlankLines": 475,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "JSON": {
+      "Files": 22,
+      "TotalLines": 1190,
+      "CodeLines": 1164,
+      "CommentLines": 0,
+      "BlankLines": 26,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "JavaScript": {
+      "Files": 10,
+      "TotalLines": 1491,
+      "CodeLines": 1091,
+      "CommentLines": 173,
+      "BlankLines": 227,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "Markdown": {
+      "Files": 77,
+      "TotalLines": 19358,
+      "CodeLines": 11894,
+      "CommentLines": 2839,
+      "BlankLines": 4625,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "PowerShell": {
+      "Files": 6,
+      "TotalLines": 321,
+      "CodeLines": 233,
+      "CommentLines": 30,
+      "BlankLines": 58,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "Protocol Buffers": {
+      "Files": 4,
+      "TotalLines": 123,
+      "CodeLines": 76,
+      "CommentLines": 17,
+      "BlankLines": 30,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "SQL": {
+      "Files": 3,
+      "TotalLines": 126,
+      "CodeLines": 91,
+      "CommentLines": 17,
+      "BlankLines": 18,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "Shell": {
+      "Files": 34,
+      "TotalLines": 3554,
+      "CodeLines": 2586,
+      "CommentLines": 399,
+      "BlankLines": 569,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "TypeScript": {
+      "Files": 20,
+      "TotalLines": 1446,
+      "CodeLines": 1089,
+      "CommentLines": 226,
+      "BlankLines": 131,
+      "TestFiles": 0,
+      "TestLines": 0
+    },
+    "YAML": {
+      "Files": 29,
+      "TotalLines": 2699,
+      "CodeLines": 2196,
+      "CommentLines": 174,
+      "BlankLines": 329,
+      "TestFiles": 0,
+      "TestLines": 0
+    }
+  }
+}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core/concurrency"
+	"github.com/fluxorio/fluxor/pkg/core/eventloop"
 	"github.com/fluxorio/fluxor/pkg/core/failfast"
 	"github.com/fluxorio/fluxor/pkg/protobuf"
 	"github.com/google/uuid"
@@ -34,10 +35,26 @@ type eventBus struct {
 	gocmd     GoCMD                // back-reference to GoCMD for creating FluxorContext (circular ref)
 	executor  concurrency.Executor // Executor for processing messages (hides goroutines)
 	logger    Logger               // Logger for error and debug messages
+	loopGroup *eventloop.EventLoopGroup // EventLoopGroup for CPU-based routing (optional)
+}
+
+// EventBusConfig configures an EventBus
+type EventBusConfig struct {
+	// UseEventLoopGroup enables EventLoopGroup for CPU-based routing
+	// Default: false (backward compatible)
+	UseEventLoopGroup bool
+
+	// EventLoopConfig configures EventLoopGroup (only used if UseEventLoopGroup is true)
+	EventLoopConfig eventloop.EventLoopConfig
 }
 
 // NewEventBus creates a new event bus
 func NewEventBus(ctx context.Context, gocmd GoCMD) EventBus {
+	return NewEventBusWithConfig(ctx, gocmd, EventBusConfig{})
+}
+
+// NewEventBusWithConfig creates a new event bus with configuration
+func NewEventBusWithConfig(ctx context.Context, gocmd GoCMD, config EventBusConfig) EventBus {
 	ctx, cancel := context.WithCancel(ctx)
 
 	// Create logger
@@ -50,7 +67,7 @@ func NewEventBus(ctx context.Context, gocmd GoCMD) EventBus {
 	executorConfig.QueueSize = 1000
 	executor := concurrency.NewExecutor(ctx, executorConfig)
 
-	return &eventBus{
+	eb := &eventBus{
 		consumers: make(map[string][]*consumer),
 		ctx:       ctx,
 		cancel:    cancel,
@@ -58,6 +75,22 @@ func NewEventBus(ctx context.Context, gocmd GoCMD) EventBus {
 		executor:  executor,
 		logger:    logger,
 	}
+
+	// Create EventLoopGroup if enabled
+	if config.UseEventLoopGroup {
+		loopConfig := config.EventLoopConfig
+		if loopConfig.NumLoops == 0 && loopConfig.QueueSize == 0 {
+			loopConfig = eventloop.DefaultEventLoopConfig()
+		}
+		loopGroup, err := eventloop.NewEventLoopGroup(ctx, loopConfig)
+		if err != nil {
+			logger.Error(fmt.Sprintf("Failed to create EventLoopGroup: %v, falling back to Executor-only", err))
+		} else {
+			eb.loopGroup = loopGroup
+		}
+	}
+
+	return eb
 }
 
 func (eb *eventBus) Publish(address string, body interface{}) error {
@@ -86,6 +119,12 @@ func (eb *eventBus) Publish(address string, body interface{}) error {
 	}
 	msg := newMessage(jsonBody, headers, "", eb)
 
+	// If EventLoopGroup is enabled, dispatch through it
+	if eb.loopGroup != nil {
+		return eb.publishViaEventLoop(address, msg, consumers)
+	}
+
+	// Original flow: direct mailbox send
 	for _, c := range consumers {
 		// Use Mailbox abstraction (hides channel operations)
 		if err := c.mailbox.Send(msg); err != nil {
@@ -100,6 +139,33 @@ func (eb *eventBus) Publish(address string, body interface{}) error {
 		}
 	}
 
+	return nil
+}
+
+// publishViaEventLoop publishes message via EventLoopGroup
+func (eb *eventBus) publishViaEventLoop(address string, msg Message, consumers []*consumer) error {
+	// Create event for each consumer
+	for _, c := range consumers {
+		event := &eventloop.Event{
+			Key:     "", // Will be extracted by dispatcher
+			Address: address,
+			Body:    msg.Body(),
+			Headers: msg.Headers(),
+			Handler: func(ctx context.Context, ev *eventloop.Event) error {
+				// Forward to consumer mailbox
+				return c.mailbox.Send(msg)
+			},
+		}
+
+		// Dispatch to EventLoopGroup
+		if err := eb.loopGroup.Dispatch(eb.ctx, event); err != nil {
+			if err == concurrency.ErrMailboxFull {
+				// Non-blocking: if handler is busy, skip
+				continue
+			}
+			return err
+		}
+	}
 	return nil
 }
 
@@ -137,6 +203,12 @@ func (eb *eventBus) Send(address string, body interface{}) error {
 	}
 	msg := newMessage(jsonBody, headers, "", eb)
 
+	// If EventLoopGroup is enabled, dispatch through it
+	if eb.loopGroup != nil {
+		return eb.sendViaEventLoop(address, msg, consumer)
+	}
+
+	// Original flow: direct mailbox send
 	// Use Mailbox abstraction (hides select statement)
 	// Note: Mailbox.Send() is non-blocking, so timeout is handled by backpressure
 	if err := consumer.mailbox.Send(msg); err != nil {
@@ -145,6 +217,29 @@ func (eb *eventBus) Send(address string, body interface{}) error {
 		}
 		if err == concurrency.ErrMailboxClosed {
 			return eb.ctx.Err()
+		}
+		return err
+	}
+	return nil
+}
+
+// sendViaEventLoop sends message via EventLoopGroup
+func (eb *eventBus) sendViaEventLoop(address string, msg Message, consumer *consumer) error {
+	event := &eventloop.Event{
+		Key:     "", // Will be extracted by dispatcher
+		Address: address,
+		Body:    msg.Body(),
+		Headers: msg.Headers(),
+		Handler: func(ctx context.Context, ev *eventloop.Event) error {
+			// Forward to consumer mailbox
+			return consumer.mailbox.Send(msg)
+		},
+	}
+
+	// Dispatch to EventLoopGroup
+	if err := eb.loopGroup.Dispatch(eb.ctx, event); err != nil {
+		if err == concurrency.ErrMailboxFull {
+			return ErrTimeout
 		}
 		return err
 	}
@@ -265,6 +360,13 @@ func (eb *eventBus) Consumer(address string) Consumer {
 
 func (eb *eventBus) Close() error {
 	eb.cancel()
+
+	// Close EventLoopGroup if enabled
+	if eb.loopGroup != nil {
+		if err := eb.loopGroup.Close(); err != nil {
+			eb.logger.Info(fmt.Sprintf("EventLoopGroup close error: %v", err))
+		}
+	}
 
 	// Shutdown executor gracefully
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
