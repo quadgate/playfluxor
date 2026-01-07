@@ -20,4 +20,3 @@ func Register(router *web.FastRouter, gocmd core.GoCMD, prefix string) {
 	router.GETFast(prefix+"/api/diagnostic/system", handler.SystemHandler)
 	router.GETFast(prefix+"/api/diagnostic/deployments", handler.AllDeploymentsHandler)
 }
-

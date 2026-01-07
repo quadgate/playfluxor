@@ -84,4 +84,3 @@ func (v *DiagnosticVerticle) Stop(ctx core.FluxorContext) error {
 	}
 	return nil
 }
-

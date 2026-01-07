@@ -10,10 +10,10 @@ import (
 
 // FastRouter implements Router for fasthttp
 type FastRouter struct {
-	routes        []*fastRoute
-	middleware    []FastMiddleware
+	routes         []*fastRoute
+	middleware     []FastMiddleware
 	defaultHandler FastRequestHandler // Default handler for unmatched routes (like nginx default_server)
-	mu            sync.RWMutex
+	mu             sync.RWMutex
 }
 
 type fastRoute struct {
@@ -82,7 +82,7 @@ func (r *FastRouter) ServeFastHTTP(ctx *FastRequestContext) {
 		}
 		return
 	}
-	
+
 	// No default handler set, return 404
 	ctx.Error("Not Found", fasthttp.StatusNotFound)
 }

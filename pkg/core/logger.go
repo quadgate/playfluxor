@@ -64,7 +64,7 @@ type defaultLogger struct {
 	config      LoggerConfig
 	fields      map[string]interface{} // Structured fields
 	mu          sync.RWMutex           // Protects appendLogStore access
-	location    *time.Location          // Timezone location for timestamps
+	location    *time.Location         // Timezone location for timestamps
 }
 
 // fileLogger wraps a Logger to include file name in log messages

@@ -57,4 +57,3 @@ func (h *Handler) AllDeploymentsHandler(ctx *web.FastRequestContext) error {
 		"count":       len(diagnostics),
 	})
 }
-

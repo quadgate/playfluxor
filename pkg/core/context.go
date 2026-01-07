@@ -101,22 +101,22 @@ func GetTimezone(ctx FluxorContext) *time.Location {
 	if config == nil {
 		return time.UTC
 	}
-	
+
 	// Try to get timezone location directly
 	if location, ok := config["timezone.location"].(*time.Location); ok && location != nil {
 		return location
 	}
-	
+
 	// Try to get timezone string and parse it
 	if tzStr, ok := config["timezone"].(string); ok && tzStr != "" {
 		return ParseTimezone(tzStr)
 	}
-	
+
 	// Try logger.timezone as fallback
 	if tzStr, ok := config["logger.timezone"].(string); ok && tzStr != "" {
 		return ParseTimezone(tzStr)
 	}
-	
+
 	return time.UTC
 }
 

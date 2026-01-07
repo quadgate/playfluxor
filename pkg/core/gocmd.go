@@ -59,7 +59,7 @@ type gocmd struct {
 	rootCtx      context.Context    // renamed from 'ctx' for clarity: this is the root context.Context
 	rootCancel   context.CancelFunc // renamed from 'cancel' for clarity
 	logger       Logger
-	closed       bool // tracks if Close() has been called
+	closed       bool          // tracks if Close() has been called
 	startTimeout time.Duration // timeout for verticle Start() method
 }
 
@@ -93,13 +93,13 @@ func NewGoCMD(ctx context.Context) GoCMD {
 // cancelled, the GoCMD instance will also be cancelled.
 func NewGoCMDWithOptions(ctx context.Context, opts GoCMDOptions) (GoCMD, error) {
 	rootCtx, rootCancel := context.WithCancel(ctx)
-	
+
 	// Set default start timeout if not configured or invalid
 	startTimeout := opts.StartTimeout
 	if startTimeout <= 0 {
 		startTimeout = 60 * time.Second
 	}
-	
+
 	g := &gocmd{
 		deployments:  make(map[DeploymentID]*Deployment),
 		rootCtx:      rootCtx,
@@ -276,11 +276,11 @@ func (g *gocmd) GetSystemDiagnostic() *SystemDiagnostic {
 	// Collect diagnostics
 	diagnostics := make([]DeploymentDiagnostic, 0, len(deployments))
 	deploymentsByState := make(map[DeploymentState]int)
-	
+
 	for _, dep := range deployments {
 		diag := dep.GetDiagnostic()
 		diagnostics = append(diagnostics, *diag)
-		
+
 		state := dep.State()
 		deploymentsByState[state]++
 	}
@@ -289,7 +289,7 @@ func (g *gocmd) GetSystemDiagnostic() *SystemDiagnostic {
 	healthStatus := HealthStatusHealthy
 	failedCount := deploymentsByState[StateFailed]
 	stoppingCount := deploymentsByState[StateStopping]
-	
+
 	if failedCount > 0 {
 		healthStatus = HealthStatusUnhealthy
 	} else if stoppingCount > 0 {
