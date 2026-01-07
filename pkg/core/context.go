@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"time"
 )
 
 // FluxorContext represents the execution context for a verticle or handler.
@@ -88,4 +89,51 @@ func (c *gocmdContext) Deploy(verticle Verticle) (string, error) {
 
 func (c *gocmdContext) Undeploy(deploymentID string) error {
 	return c.gocmd.UndeployVerticle(deploymentID)
+}
+
+// GetTimezone returns the timezone location from the context config
+// Returns UTC if timezone is not set in context
+func GetTimezone(ctx FluxorContext) *time.Location {
+	if ctx == nil {
+		return time.UTC
+	}
+	config := ctx.Config()
+	if config == nil {
+		return time.UTC
+	}
+	
+	// Try to get timezone location directly
+	if location, ok := config["timezone.location"].(*time.Location); ok && location != nil {
+		return location
+	}
+	
+	// Try to get timezone string and parse it
+	if tzStr, ok := config["timezone"].(string); ok && tzStr != "" {
+		return ParseTimezone(tzStr)
+	}
+	
+	// Try logger.timezone as fallback
+	if tzStr, ok := config["logger.timezone"].(string); ok && tzStr != "" {
+		return ParseTimezone(tzStr)
+	}
+	
+	return time.UTC
+}
+
+// SetTimezone sets the timezone in the context config
+// Stores both the timezone string and parsed location for efficient access
+// Falls back to UTC if timezone is empty or invalid
+func SetTimezone(ctx FluxorContext, timezone string) {
+	if ctx == nil {
+		return
+	}
+	// Fallback to UTC if timezone is empty
+	if timezone == "" {
+		timezone = "UTC"
+	}
+	location := ParseTimezone(timezone)
+	ctx.SetConfig("timezone", timezone)
+	ctx.SetConfig("timezone.location", location)
+	// Also set logger.timezone for backward compatibility
+	ctx.SetConfig("logger.timezone", timezone)
 }

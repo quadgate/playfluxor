@@ -204,6 +204,16 @@ func setupApplication(deps map[reflect.Type]interface{}) error {
 		})
 	})
 
+	// Set default handler for unmatched routes (like nginx default_server)
+	router.SetDefaultHandler(func(ctx *web.FastRequestContext) error {
+		return ctx.JSON(200, map[string]interface{}{
+			"message": "Welcome to Fluxor",
+			"status":  "ok",
+			"server":  "fluxor",
+			"version": "1.0.0",
+		})
+	})
+
 	// Update server handler to use router
 	server.SetHandler(func(ctx *fasthttp.RequestCtx) {
 		reqCtx := &web.FastRequestContext{

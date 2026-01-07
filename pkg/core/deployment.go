@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core/failfast"
 )
@@ -96,9 +97,10 @@ type deploymentCmd struct {
 // State transitions are handled by a single event loop goroutine (race-free).
 // State reads use atomic.Value for lock-free access.
 type Deployment struct {
-	ID        DeploymentID
-	Verticle  Verticle
-	fluxorCtx FluxorContext
+	ID           DeploymentID
+	Verticle     Verticle
+	fluxorCtx    FluxorContext
+	startTimeout time.Duration // timeout for Start() method
 
 	// Hybrid: Atomic for reads, channel for transitions
 	state   atomic.Value       // stores DeploymentState (lock-free reads)
@@ -111,13 +113,14 @@ type Deployment struct {
 }
 
 // NewDeployment creates a new Deployment instance
-func NewDeployment(id DeploymentID, verticle Verticle, fluxorCtx FluxorContext) *Deployment {
+func NewDeployment(id DeploymentID, verticle Verticle, fluxorCtx FluxorContext, startTimeout time.Duration) *Deployment {
 	dep := &Deployment{
-		ID:        id,
-		Verticle:  verticle,
-		fluxorCtx: fluxorCtx,
-		cmdChan:   make(chan deploymentCmd, 1),
-		done:      make(chan struct{}),
+		ID:           id,
+		Verticle:     verticle,
+		fluxorCtx:    fluxorCtx,
+		startTimeout: startTimeout,
+		cmdChan:      make(chan deploymentCmd, 1),
+		done:         make(chan struct{}),
 	}
 	dep.state.Store(StatePending) // Initialize state
 	return dep
@@ -212,15 +215,22 @@ func (d *Deployment) startEventLoop() {
 				}
 				d.setState(StateDeploying)
 				// Start verticle synchronously - DeployVerticle() waits for Start() to complete
+				// Log start time for timeout diagnostics
+				startTime := time.Now()
+				logger := NewDefaultLogger()
+				logger.Info(fmt.Sprintf("Starting verticle for deployment %s (timeout: %v)", d.ID, d.startTimeout))
 				err := d.Verticle.Start(d.fluxorCtx)
+				elapsed := time.Since(startTime)
 				if err != nil {
 					d.setState(StateFailed)
 					d.SetError(err)
+					logger.Error(fmt.Sprintf("Verticle Start() failed for deployment %s after %v: %v", d.ID, elapsed, err))
 					if cmd.reply != nil {
 						cmd.reply <- err
 					}
 				} else {
 					d.setState(StateRunning)
+					logger.Info(fmt.Sprintf("Verticle Start() completed successfully for deployment %s in %v", d.ID, elapsed))
 					if cmd.reply != nil {
 						cmd.reply <- nil
 					}

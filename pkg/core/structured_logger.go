@@ -37,22 +37,31 @@ type HybridLogger struct {
 	jsonAppend bool // append JSON sau text log
 	mu         sync.Mutex
 	output     *os.File
+	location   *time.Location // Timezone location for timestamps
 }
 
 // NewHybridLogger creates a hybrid logger
 // jsonAppend=true: "2024-01-05 10:00:00 [INFO] message {json}"
 // jsonAppend=false: "2024-01-05 10:00:00 [INFO] message"
-func NewHybridLogger(service string, jsonAppend bool) *HybridLogger {
+// timezone is optional, defaults to UTC if empty
+func NewHybridLogger(service string, jsonAppend bool, timezone ...string) *HybridLogger {
+	tz := "UTC"
+	if len(timezone) > 0 && timezone[0] != "" {
+		tz = timezone[0]
+	}
+	// ParseTimezone is exported from logger.go
+	location := ParseTimezone(tz)
 	return &HybridLogger{
 		service:    service,
 		jsonAppend: jsonAppend,
 		output:     os.Stdout,
+		location:   location,
 	}
 }
 
 // log writes hybrid log entry
 func (l *HybridLogger) log(level LogLevel, msg string, fields map[string]interface{}) {
-	now := time.Now()
+	now := time.Now().In(l.location)
 	timestamp := now.Format("2006-01-02 15:04:05")
 
 	// Build text part
@@ -61,7 +70,7 @@ func (l *HybridLogger) log(level LogLevel, msg string, fields map[string]interfa
 	// Append JSON if enabled
 	if l.jsonAppend {
 		entry := LogEntry{
-			Timestamp: now.UTC().Format(time.RFC3339Nano),
+			Timestamp: now.Format(time.RFC3339Nano),
 			Level:     level,
 			Service:   l.service,
 			Message:   msg,
@@ -103,23 +112,32 @@ func (l *HybridLogger) Warn(msg string, fields ...map[string]interface{}) {
 
 // StructuredLogger provides JSON structured logging
 type StructuredLogger struct {
-	service string
-	mu      sync.Mutex
-	output  *os.File
+	service  string
+	mu       sync.Mutex
+	output   *os.File
+	location *time.Location // Timezone location for timestamps
 }
 
 // NewStructuredLogger creates a new structured logger
-func NewStructuredLogger(service string) *StructuredLogger {
+// timezone is optional, defaults to UTC if empty
+func NewStructuredLogger(service string, timezone ...string) *StructuredLogger {
+	tz := "UTC"
+	if len(timezone) > 0 && timezone[0] != "" {
+		tz = timezone[0]
+	}
+	location := ParseTimezone(tz)
 	return &StructuredLogger{
-		service: service,
-		output:  os.Stdout,
+		service:  service,
+		output:   os.Stdout,
+		location: location,
 	}
 }
 
 // log writes a structured log entry
 func (l *StructuredLogger) log(level LogLevel, msg string, fields map[string]interface{}) {
+	now := time.Now().In(l.location)
 	entry := LogEntry{
-		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+		Timestamp: now.Format(time.RFC3339Nano),
 		Level:     level,
 		Service:   l.service,
 		Message:   msg,

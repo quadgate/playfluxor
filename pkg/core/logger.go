@@ -7,7 +7,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -46,6 +49,9 @@ type LoggerConfig struct {
 	AppendLogStore appendlog.Store
 	// AppendLogEnabled enables/disables append log writing
 	AppendLogEnabled bool
+	// Timezone sets the timezone for log timestamps (e.g., "UTC+7", "UTC-5", "UTC+0")
+	// Defaults to UTC if empty or invalid
+	Timezone string
 }
 
 // defaultLogger implements Logger using Go's standard log package
@@ -58,6 +64,7 @@ type defaultLogger struct {
 	config      LoggerConfig
 	fields      map[string]interface{} // Structured fields
 	mu          sync.RWMutex           // Protects appendLogStore access
+	location    *time.Location          // Timezone location for timestamps
 }
 
 // fileLogger wraps a Logger to include file name in log messages
@@ -66,23 +73,75 @@ type fileLogger struct {
 	fileName string
 }
 
+// ParseTimezone parses a timezone string supporting both IANA timezone names (e.g., "Asia/Ho_Chi_Minh")
+// and UTC offset format (e.g., "UTC+7", "UTC-5", "UTC+0")
+// Returns a *time.Location or UTC if parsing fails
+// This function is exported so it can be used to set timezone in global context
+func ParseTimezone(tz string) *time.Location {
+	return parseTimezone(tz)
+}
+
+// parseTimezone parses a timezone string supporting both IANA timezone names (e.g., "Asia/Ho_Chi_Minh")
+// and UTC offset format (e.g., "UTC+7", "UTC-5", "UTC+0")
+// Returns a *time.Location or UTC if parsing fails
+func parseTimezone(tz string) *time.Location {
+	if tz == "" {
+		return time.UTC
+	}
+
+	// Handle "UTC" or "UTC+0" as UTC
+	if tz == "UTC" || tz == "UTC+0" || tz == "UTC-0" {
+		return time.UTC
+	}
+
+	// First, try to load as IANA timezone name (e.g., "Asia/Ho_Chi_Minh", "America/New_York")
+	location, err := time.LoadLocation(tz)
+	if err == nil {
+		return location
+	}
+
+	// If IANA timezone loading fails, try UTC offset format: UTC+7, UTC-5, etc.
+	// Regex to match UTC followed by optional +/- and number
+	re := regexp.MustCompile(`^UTC([+-])(\d+)$`)
+	matches := re.FindStringSubmatch(strings.ToUpper(tz))
+	if len(matches) == 3 {
+		sign := matches[1]
+		offsetStr := matches[2]
+		offset, err := strconv.Atoi(offsetStr)
+		if err == nil {
+			// Convert to seconds
+			seconds := offset * 3600
+			if sign == "-" {
+				seconds = -seconds
+			}
+			return time.FixedZone(fmt.Sprintf("UTC%s%d", sign, offset), seconds)
+		}
+	}
+
+	// If all parsing fails, default to UTC
+	return time.UTC
+}
+
 // NewDefaultLogger creates a new default logger implementation
 func NewDefaultLogger() Logger {
 	return NewLogger(LoggerConfig{
 		JSONOutput:       false,
 		Level:            "DEBUG",
 		AppendLogEnabled: false,
+		Timezone:         "UTC",
 	})
 }
 
 // NewLogger creates a new logger with configuration
 func NewLogger(config LoggerConfig) Logger {
+	location := parseTimezone(config.Timezone)
 	return &defaultLogger{
 		errorLogger: log.New(os.Stderr, "[ERROR] ", log.LstdFlags|log.Lshortfile),
 		infoLogger:  log.New(os.Stdout, "[INFO] ", log.LstdFlags|log.Lshortfile),
 		debugLogger: log.New(os.Stdout, "[DEBUG] ", log.LstdFlags|log.Lshortfile),
 		config:      config,
 		fields:      make(map[string]interface{}),
+		location:    location,
 	}
 }
 
@@ -99,6 +158,7 @@ func NewJSONLogger() Logger {
 		JSONOutput:       true,
 		Level:            "DEBUG",
 		AppendLogEnabled: false,
+		Timezone:         "UTC",
 	})
 }
 
@@ -163,9 +223,10 @@ func (l *defaultLogger) log(level string, logger *log.Logger, message string) {
 		return
 	}
 
-	// Create log entry
+	// Create log entry with configured timezone
+	now := time.Now().In(l.location)
 	entry := logEntry{
-		Timestamp: time.Now().UTC().Format(time.RFC3339),
+		Timestamp: now.Format(time.RFC3339),
 		Level:     level,
 		Message:   message,
 	}
@@ -284,6 +345,7 @@ func (l *defaultLogger) WithFields(fields map[string]interface{}) Logger {
 		debugLogger: l.debugLogger,
 		config:      l.config,
 		fields:      newFields,
+		location:    l.location,
 	}
 }
 
@@ -308,6 +370,7 @@ func (l *defaultLogger) WithContext(ctx context.Context) Logger {
 		debugLogger: l.debugLogger,
 		config:      l.config,
 		fields:      fields,
+		location:    l.location,
 	}
 }
 

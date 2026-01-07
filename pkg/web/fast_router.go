@@ -10,9 +10,10 @@ import (
 
 // FastRouter implements Router for fasthttp
 type FastRouter struct {
-	routes     []*fastRoute
-	middleware []FastMiddleware
-	mu         sync.RWMutex
+	routes        []*fastRoute
+	middleware    []FastMiddleware
+	defaultHandler FastRequestHandler // Default handler for unmatched routes (like nginx default_server)
+	mu            sync.RWMutex
 }
 
 type fastRoute struct {
@@ -69,7 +70,20 @@ func (r *FastRouter) ServeFastHTTP(ctx *FastRequestContext) {
 		}
 	}
 
-	// Not found
+	// Not found - use default handler if set, otherwise return 404
+	if r.defaultHandler != nil {
+		// Apply global middleware to default handler
+		handler := r.defaultHandler
+		for i := len(r.middleware) - 1; i >= 0; i-- {
+			handler = r.middleware[i](handler)
+		}
+		if err := handler(ctx); err != nil {
+			ctx.Error(err.Error(), fasthttp.StatusInternalServerError)
+		}
+		return
+	}
+	
+	// No default handler set, return 404
 	ctx.Error("Not Found", fasthttp.StatusNotFound)
 }
 
@@ -199,6 +213,14 @@ func (r *FastRouter) UseFast(middleware ...FastMiddleware) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.middleware = append(r.middleware, middleware...)
+}
+
+// SetDefaultHandler sets a default handler for unmatched routes (like nginx default_server)
+// This handler will be called when no route matches the request
+func (r *FastRouter) SetDefaultHandler(handler FastRequestHandler) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.defaultHandler = handler
 }
 
 func (r *FastRouter) matchPath(pattern, path string) bool {

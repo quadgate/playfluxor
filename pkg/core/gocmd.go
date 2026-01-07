@@ -44,13 +44,14 @@ type GoCMD interface {
 // FluxorContext for message handlers. This is intentional and doesn't cause
 // memory leaks since both are cleaned up together in Close().
 type gocmd struct {
-	eventBus    EventBus
-	deployments map[DeploymentID]*Deployment
-	mu          sync.RWMutex
-	rootCtx     context.Context    // renamed from 'ctx' for clarity: this is the root context.Context
-	rootCancel  context.CancelFunc // renamed from 'cancel' for clarity
-	logger      Logger
-	closed      bool // tracks if Close() has been called
+	eventBus     EventBus
+	deployments  map[DeploymentID]*Deployment
+	mu           sync.RWMutex
+	rootCtx      context.Context    // renamed from 'ctx' for clarity: this is the root context.Context
+	rootCancel   context.CancelFunc // renamed from 'cancel' for clarity
+	logger       Logger
+	closed       bool // tracks if Close() has been called
+	startTimeout time.Duration // timeout for verticle Start() method
 }
 
 // GoCMDOptions configures GoCMD construction.
@@ -60,6 +61,11 @@ type GoCMDOptions struct {
 	//
 	// The factory is called after the GoCMD struct is created so implementations can reference GoCMD.
 	EventBusFactory func(ctx context.Context, gocmd GoCMD) (EventBus, error)
+
+	// StartTimeout is the timeout for verticle Start() method during deployment.
+	// Default: 60 seconds. Must be positive.
+	// If zero or negative, defaults to 60 seconds.
+	StartTimeout time.Duration
 }
 
 // DeploymentState and Deployment types are now in pkg/core/deployment.go
@@ -78,11 +84,19 @@ func NewGoCMD(ctx context.Context) GoCMD {
 // cancelled, the GoCMD instance will also be cancelled.
 func NewGoCMDWithOptions(ctx context.Context, opts GoCMDOptions) (GoCMD, error) {
 	rootCtx, rootCancel := context.WithCancel(ctx)
+	
+	// Set default start timeout if not configured or invalid
+	startTimeout := opts.StartTimeout
+	if startTimeout <= 0 {
+		startTimeout = 60 * time.Second
+	}
+	
 	g := &gocmd{
-		deployments: make(map[DeploymentID]*Deployment),
-		rootCtx:     rootCtx,
-		rootCancel:  rootCancel,
-		logger:      NewDefaultLogger(),
+		deployments:  make(map[DeploymentID]*Deployment),
+		rootCtx:      rootCtx,
+		rootCancel:   rootCancel,
+		logger:       NewDefaultLogger(),
+		startTimeout: startTimeout,
 	}
 
 	if opts.EventBusFactory != nil {
@@ -113,7 +127,7 @@ func (g *gocmd) DeployVerticle(verticle Verticle) (string, error) {
 	deploymentID := DeploymentID(generateDeploymentID())
 	fluxorCtx := newFluxorContext(g.rootCtx, g)
 
-	dep := NewDeployment(deploymentID, verticle, fluxorCtx)
+	dep := NewDeployment(deploymentID, verticle, fluxorCtx, g.startTimeout)
 
 	// Start event loop
 	dep.startEventLoop()
@@ -144,8 +158,15 @@ func (g *gocmd) DeployVerticle(verticle Verticle) (string, error) {
 			return string(deploymentID), err
 		}
 		return string(deploymentID), nil
-	case <-time.After(60 * time.Second):
-		return string(deploymentID), fmt.Errorf("start timeout for deployment %s", deploymentID)
+	case <-time.After(g.startTimeout):
+		// Clear error message explaining the timeout cause
+		timeoutErr := fmt.Errorf("start timeout after %v for deployment %s: verticle Start() method did not complete within the timeout period. This usually means Start() is blocking on a long-running operation (e.g., network call, file I/O, or server startup). Consider moving blocking operations to background goroutines", g.startTimeout, deploymentID)
+		g.logger.Error(fmt.Sprintf("Deployment timeout: %v", timeoutErr))
+		// Remove from map on timeout
+		g.mu.Lock()
+		delete(g.deployments, deploymentID)
+		g.mu.Unlock()
+		return string(deploymentID), timeoutErr
 	}
 }
 
