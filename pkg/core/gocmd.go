@@ -26,6 +26,15 @@ type GoCMD interface {
 	// GetDeploymentState returns the state of a deployment
 	GetDeploymentState(deploymentID string) (DeploymentState, error)
 
+	// GetDeploymentDiagnostic returns detailed diagnostic info for a deployment
+	GetDeploymentDiagnostic(deploymentID string) (*DeploymentDiagnostic, error)
+
+	// GetSystemDiagnostic returns overall system diagnostic information
+	GetSystemDiagnostic() *SystemDiagnostic
+
+	// GetAllDeploymentDiagnostics returns diagnostics for all deployments
+	GetAllDeploymentDiagnostics() []DeploymentDiagnostic
+
 	// Close closes the GoCMD instance
 	Close() error
 
@@ -50,7 +59,7 @@ type gocmd struct {
 	rootCtx      context.Context    // renamed from 'ctx' for clarity: this is the root context.Context
 	rootCancel   context.CancelFunc // renamed from 'cancel' for clarity
 	logger       Logger
-	closed       bool // tracks if Close() has been called
+	closed       bool          // tracks if Close() has been called
 	startTimeout time.Duration // timeout for verticle Start() method
 }
 
@@ -84,13 +93,13 @@ func NewGoCMD(ctx context.Context) GoCMD {
 // cancelled, the GoCMD instance will also be cancelled.
 func NewGoCMDWithOptions(ctx context.Context, opts GoCMDOptions) (GoCMD, error) {
 	rootCtx, rootCancel := context.WithCancel(ctx)
-	
+
 	// Set default start timeout if not configured or invalid
 	startTimeout := opts.StartTimeout
 	if startTimeout <= 0 {
 		startTimeout = 60 * time.Second
 	}
-	
+
 	g := &gocmd{
 		deployments:  make(map[DeploymentID]*Deployment),
 		rootCtx:      rootCtx,
@@ -235,6 +244,84 @@ func (g *gocmd) GetDeploymentState(deploymentID string) (DeploymentState, error)
 	}
 
 	return dep.State(), nil
+}
+
+// GetDeploymentDiagnostic returns detailed diagnostic info for a deployment
+func (g *gocmd) GetDeploymentDiagnostic(deploymentID string) (*DeploymentDiagnostic, error) {
+	if deploymentID == "" {
+		return nil, &EventBusError{Code: "INVALID_DEPLOYMENT_ID", Message: "deployment ID cannot be empty"}
+	}
+
+	g.mu.RLock()
+	dep, exists := g.deployments[DeploymentID(deploymentID)]
+	g.mu.RUnlock()
+
+	if !exists {
+		return nil, &EventBusError{Code: "DEPLOYMENT_NOT_FOUND", Message: "Deployment not found: " + deploymentID}
+	}
+
+	return dep.GetDiagnostic(), nil
+}
+
+// GetSystemDiagnostic returns overall system diagnostic information
+func (g *gocmd) GetSystemDiagnostic() *SystemDiagnostic {
+	g.mu.RLock()
+	deployments := make([]*Deployment, 0, len(g.deployments))
+	for _, dep := range g.deployments {
+		deployments = append(deployments, dep)
+	}
+	startTimeout := g.startTimeout
+	g.mu.RUnlock()
+
+	// Collect diagnostics
+	diagnostics := make([]DeploymentDiagnostic, 0, len(deployments))
+	deploymentsByState := make(map[DeploymentState]int)
+
+	for _, dep := range deployments {
+		diag := dep.GetDiagnostic()
+		diagnostics = append(diagnostics, *diag)
+
+		state := dep.State()
+		deploymentsByState[state]++
+	}
+
+	// Calculate health status
+	healthStatus := HealthStatusHealthy
+	failedCount := deploymentsByState[StateFailed]
+	stoppingCount := deploymentsByState[StateStopping]
+
+	if failedCount > 0 {
+		healthStatus = HealthStatusUnhealthy
+	} else if stoppingCount > 0 {
+		healthStatus = HealthStatusDegraded
+	}
+
+	return &SystemDiagnostic{
+		Timestamp:          time.Now(),
+		TotalDeployments:   len(deployments),
+		DeploymentsByState: deploymentsByState,
+		StartTimeout:       startTimeout,
+		HealthStatus:       healthStatus,
+		DeploymentDetails:  diagnostics,
+	}
+}
+
+// GetAllDeploymentDiagnostics returns diagnostics for all deployments
+func (g *gocmd) GetAllDeploymentDiagnostics() []DeploymentDiagnostic {
+	g.mu.RLock()
+	deployments := make([]*Deployment, 0, len(g.deployments))
+	for _, dep := range g.deployments {
+		deployments = append(deployments, dep)
+	}
+	g.mu.RUnlock()
+
+	diagnostics := make([]DeploymentDiagnostic, 0, len(deployments))
+	for _, dep := range deployments {
+		diag := dep.GetDiagnostic()
+		diagnostics = append(diagnostics, *diag)
+	}
+
+	return diagnostics
 }
 
 // Close gracefully shuts down the GoCMD instance.

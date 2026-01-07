@@ -2,6 +2,7 @@ package entrypoint
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"sync"
@@ -23,10 +24,19 @@ type MainVerticle struct {
 
 	mu            sync.Mutex
 	deploymentIDs []string
+
+	cleanup func() error // Cleanup function from BootstrapHook
 }
 
 // MainVerticleOptions configures NewMainVerticleWithOptions.
 type MainVerticleOptions struct {
+	// BootstrapHook runs before EventBus creation and can be used to start embedded services
+	// (e.g., NATS server). It returns a cleanup function, a result map (merged into config),
+	// and an error. The cleanup function will be called during Stop().
+	//
+	// cfg is the loaded config map (json/yaml). Treat as read-only by convention.
+	BootstrapHook func(ctx context.Context, cfg map[string]any) (cleanup func() error, result map[string]any, err error)
+
 	// EventBusFactory allows switching the default in-memory EventBus to a clustered implementation
 	// (e.g., NATS) while still using the "main-like" bootstrap API.
 	//
@@ -56,6 +66,21 @@ func NewMainVerticleWithOptions(configPath string, opts MainVerticleOptions) (*M
 		}
 	}
 
+	// Run BootstrapHook before creating GoCMD/EventBus
+	var cleanup func() error
+	if opts.BootstrapHook != nil {
+		cleanupFn, bootstrapResult, err := opts.BootstrapHook(rootCtx, cfg)
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+		cleanup = cleanupFn
+		// Merge bootstrap result into config (e.g., nats_url)
+		for k, v := range bootstrapResult {
+			cfg[k] = v
+		}
+	}
+
 	vopts := opts.GoCMDOptions
 	if opts.EventBusFactory != nil {
 		vopts.EventBusFactory = func(ctx context.Context, gocmd core.GoCMD) (core.EventBus, error) {
@@ -70,10 +95,11 @@ func NewMainVerticleWithOptions(configPath string, opts MainVerticleOptions) (*M
 	}
 
 	return &MainVerticle{
-		ctx:    rootCtx,
-		cancel: cancel,
-		gocmd:  vx,
-		cfg:    cfg,
+		ctx:     rootCtx,
+		cancel:  cancel,
+		gocmd:   vx,
+		cfg:     cfg,
+		cleanup: cleanup,
 	}, nil
 }
 
@@ -129,6 +155,14 @@ func (m *MainVerticle) Stop() error {
 	logger := core.NewDefaultLogger()
 	logger.Info("Shutting down application...")
 	m.cancel()
+
+	// Run cleanup function from BootstrapHook (e.g., shutdown NATS server)
+	if m.cleanup != nil {
+		if err := m.cleanup(); err != nil {
+			logger.Error(fmt.Sprintf("Bootstrap cleanup error: %v", err))
+		}
+	}
+
 	err := m.gocmd.Close()
 	if err == nil {
 		logger.Info("Application shutdown complete")

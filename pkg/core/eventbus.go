@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/fluxorio/fluxor/pkg/protobuf"
+	"google.golang.org/protobuf/proto"
 )
 
 // Message represents a message on the event bus
@@ -82,6 +85,11 @@ func (m *message) DecodeBody(v interface{}) error {
 	defer m.mu.RUnlock()
 
 	if data, ok := m.body.([]byte); ok {
+		// Auto-detect: if target is proto.Message, decode as protobuf
+		if _, ok := v.(proto.Message); ok {
+			return protobuf.ProtobufDecode(data, v)
+		}
+		// Otherwise, decode as JSON
 		return JSONDecode(data, v)
 	}
 	return fmt.Errorf("body is not []byte, got %T", m.body)
@@ -96,7 +104,10 @@ func (m *message) Fail(failureCode int, message string) error {
 }
 
 // EventBus provides publish-subscribe and point-to-point messaging.
-// Default data format is JSON.
+// Supports both JSON and gRPC/protobuf formats:
+//   - If body implements proto.Message, it's automatically encoded as protobuf
+//   - Otherwise, body is encoded as JSON
+//   - If body is already []byte, it's passed through as-is
 //
 // Thread-safety: All methods are safe for concurrent use.
 //
@@ -109,17 +120,17 @@ func (m *message) Fail(failureCode int, message string) error {
 //   - Runtime errors in Publish/Send/Request are expected (network issues, etc.)
 type EventBus interface {
 	// Publish publishes a message to all handlers registered for the address.
-	// Body is automatically JSON encoded if not already []byte.
+	// Body is automatically encoded as protobuf (if proto.Message) or JSON if not already []byte.
 	// Returns error if address is invalid or encoding fails.
 	Publish(address string, body interface{}) error
 
 	// Send sends a point-to-point message to one handler.
-	// Body is automatically JSON encoded if not already []byte.
+	// Body is automatically encoded as protobuf (if proto.Message) or JSON if not already []byte.
 	// Returns error if address is invalid, no handlers registered, or encoding fails.
 	Send(address string, body interface{}) error
 
 	// Request sends a message and expects a reply within timeout.
-	// Body is automatically JSON encoded if not already []byte.
+	// Body is automatically encoded as protobuf (if proto.Message) or JSON if not already []byte.
 	// Returns error if address is invalid, no handlers, timeout exceeded, or encoding fails.
 	Request(address string, body interface{}, timeout time.Duration) (Message, error)
 

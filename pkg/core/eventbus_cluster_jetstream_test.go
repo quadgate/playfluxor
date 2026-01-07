@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fluxorio/fluxor/proto/fluxor/common"
 	natssrv "github.com/nats-io/nats-server/v2/server"
 )
 
@@ -200,4 +201,155 @@ func TestNewClusterEventBusJetStream_FailFast_InvalidInputs(t *testing.T) {
 			t.Fatalf("expected error for missing service")
 		}
 	})
+}
+
+func TestClusterEventBusJetStream_Request(t *testing.T) {
+	s := runTestNATSJetStreamServer(t)
+	url := s.ClientURL()
+
+	ctx := context.Background()
+	v := NewGoCMD(ctx)
+	defer func() { _ = v.Close() }()
+
+	bus, err := NewClusterEventBusJetStream(ctx, v, ClusterJetStreamConfig{
+		URL:     url,
+		Prefix:  "fluxor.js.request",
+		Service: "test-service",
+	})
+	if err != nil {
+		t.Fatalf("NewClusterEventBusJetStream: %v", err)
+	}
+	defer func() { _ = bus.Close() }()
+
+	// Test fail-fast: invalid timeout
+	_, err = bus.Request("test.address", "test", 0)
+	if err == nil {
+		t.Error("Request() with zero timeout should fail")
+	}
+
+	// Test fail-fast: empty address
+	_, err = bus.Request("", "test", 1*time.Second)
+	if err == nil {
+		t.Error("Request() with empty address should fail")
+	}
+
+	// Test fail-fast: nil body
+	_, err = bus.Request("test.address", nil, 1*time.Second)
+	if err == nil {
+		t.Error("Request() with nil body should fail")
+	}
+
+	// Test fail-fast: no handlers (timeout expected)
+	_, err = bus.Request("no.handlers", "test", 100*time.Millisecond)
+	if err == nil {
+		t.Error("Request() with no handlers should fail")
+	}
+
+	// Setup handler that replies
+	bus.Consumer("echo").Handler(func(_ FluxorContext, msg Message) error {
+		var req map[string]interface{}
+		if err := msg.DecodeBody(&req); err != nil {
+			return err
+		}
+		return msg.Reply(map[string]interface{}{
+			"ok":  true,
+			"msg": req["msg"],
+		})
+	})
+
+	// Wait for subscription to be ready
+	time.Sleep(50 * time.Millisecond)
+
+	// Test valid request
+	reply, err := bus.Request("echo", map[string]string{"msg": "hello"}, 2*time.Second)
+	if err != nil {
+		t.Fatalf("Request() error = %v", err)
+	}
+
+	if reply == nil {
+		t.Fatal("Request() returned nil message")
+	}
+
+	// Decode reply
+	var resp map[string]interface{}
+	if err := reply.DecodeBody(&resp); err != nil {
+		t.Fatalf("DecodeBody() error = %v", err)
+	}
+
+	if resp["ok"] != true {
+		t.Errorf("Request() reply ok = %v, want true", resp["ok"])
+	}
+	if resp["msg"] != "hello" {
+		t.Errorf("Request() reply msg = %q, want %q", resp["msg"], "hello")
+	}
+}
+
+func TestClusterEventBusJetStream_Request_Protobuf(t *testing.T) {
+	s := runTestNATSJetStreamServer(t)
+	url := s.ClientURL()
+
+	ctx := context.Background()
+	v := NewGoCMD(ctx)
+	defer func() { _ = v.Close() }()
+
+	bus, err := NewClusterEventBusJetStream(ctx, v, ClusterJetStreamConfig{
+		URL:     url,
+		Prefix:  "fluxor.js.request.pb",
+		Service: "test-service",
+	})
+	if err != nil {
+		t.Fatalf("NewClusterEventBusJetStream: %v", err)
+	}
+	defer func() { _ = bus.Close() }()
+
+	// Setup handler that replies with protobuf
+	bus.Consumer("echo.pb").Handler(func(_ FluxorContext, msg Message) error {
+		var user common.User
+		if err := msg.DecodeBody(&user); err != nil {
+			return err
+		}
+		// Reply with modified user
+		replyUser := &common.User{
+			Id:        user.GetId(),
+			Name:      "Reply: " + user.GetName(),
+			Email:     user.GetEmail(),
+			CreatedAt: user.GetCreatedAt(),
+			Active:    user.GetActive(),
+		}
+		return msg.Reply(replyUser)
+	})
+
+	// Wait for subscription to be ready
+	time.Sleep(50 * time.Millisecond)
+
+	// Send protobuf request
+	requestUser := &common.User{
+		Id:        "123",
+		Name:      "John Doe",
+		Email:     "john@example.com",
+		CreatedAt: 1234567890,
+		Active:    true,
+	}
+
+	reply, err := bus.Request("echo.pb", requestUser, 2*time.Second)
+	if err != nil {
+		t.Fatalf("Request() error = %v", err)
+	}
+
+	if reply == nil {
+		t.Fatal("Request() returned nil message")
+	}
+
+	// Decode protobuf reply
+	var replyUser common.User
+	if err := reply.DecodeBody(&replyUser); err != nil {
+		t.Fatalf("DecodeBody() error = %v", err)
+	}
+
+	if replyUser.GetId() != "123" {
+		t.Errorf("Request() reply id = %q, want %q", replyUser.GetId(), "123")
+	}
+	if replyUser.GetName() != "Reply: John Doe" {
+		t.Errorf("Request() reply name = %q, want %q", replyUser.GetName(), "Reply: John Doe")
+	}
 }

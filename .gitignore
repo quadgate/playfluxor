@@ -125,3 +125,6 @@ example
 *.exe
 # sqlite
 *.db
+
+# Private modules
+pkg/private/

@@ -110,10 +110,23 @@ type Deployment struct {
 	mu            sync.RWMutex  // protects err + other fields
 	done          chan struct{} // closed when event loop exits
 	cmdChanClosed sync.Once     // ensures cmdChan is closed only once
+
+	// Diagnostic tracking fields
+	startTime     time.Time         // When Start() was called
+	startDuration time.Duration     // How long Start() took
+	stateHistory  []StateTransition // History of state changes (max 10)
+	verticleType  string            // Type name of the verticle
+	historyMu     sync.RWMutex      // Protects stateHistory access
 }
 
 // NewDeployment creates a new Deployment instance
 func NewDeployment(id DeploymentID, verticle Verticle, fluxorCtx FluxorContext, startTimeout time.Duration) *Deployment {
+	// Get verticle type name using reflection
+	verticleType := "unknown"
+	if verticle != nil {
+		verticleType = fmt.Sprintf("%T", verticle)
+	}
+
 	dep := &Deployment{
 		ID:           id,
 		Verticle:     verticle,
@@ -121,8 +134,14 @@ func NewDeployment(id DeploymentID, verticle Verticle, fluxorCtx FluxorContext, 
 		startTimeout: startTimeout,
 		cmdChan:      make(chan deploymentCmd, 1),
 		done:         make(chan struct{}),
+		stateHistory: make([]StateTransition, 0, 10), // Pre-allocate for 10 transitions
+		verticleType: verticleType,
 	}
 	dep.state.Store(StatePending) // Initialize state
+
+	// Record initial PENDING state
+	dep.recordStateTransition(StatePending, StatePending, nil)
+
 	return dep
 }
 
@@ -142,6 +161,33 @@ func (d *Deployment) setState(newState DeploymentState) {
 			oldState, newState, d.ID)
 	}
 	d.state.Store(newState)
+
+	// Record state transition for diagnostics
+	d.recordStateTransition(oldState, newState, nil)
+}
+
+// recordStateTransition records a state transition in the history
+// Limits history to last 10 transitions to prevent memory growth
+func (d *Deployment) recordStateTransition(from, to DeploymentState, err error) {
+	d.historyMu.Lock()
+	defer d.historyMu.Unlock()
+
+	transition := StateTransition{
+		From:      from,
+		To:        to,
+		Timestamp: time.Now(),
+	}
+	if err != nil {
+		transition.Error = err.Error()
+	}
+
+	// Add to history
+	d.stateHistory = append(d.stateHistory, transition)
+
+	// Limit to last 10 transitions
+	if len(d.stateHistory) > 10 {
+		d.stateHistory = d.stateHistory[len(d.stateHistory)-10:]
+	}
 }
 
 // Error returns the deployment error (thread-safe)
@@ -149,6 +195,40 @@ func (d *Deployment) Error() error {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	return d.err
+}
+
+// GetDiagnostic returns diagnostic information for this deployment
+func (d *Deployment) GetDiagnostic() *DeploymentDiagnostic {
+	d.mu.RLock()
+	startTime := d.startTime
+	startDuration := d.startDuration
+	err := d.err
+	d.mu.RUnlock()
+
+	d.historyMu.RLock()
+	stateHistory := make([]StateTransition, len(d.stateHistory))
+	copy(stateHistory, d.stateHistory)
+	d.historyMu.RUnlock()
+
+	diagnostic := &DeploymentDiagnostic{
+		ID:           string(d.ID),
+		State:        d.State(),
+		VerticleType: d.verticleType,
+		StartTimeout: d.startTimeout,
+		StateHistory: stateHistory,
+		LastUpdated:  time.Now(),
+	}
+
+	if !startTime.IsZero() {
+		diagnostic.StartTime = &startTime
+		diagnostic.StartDuration = startDuration
+	}
+
+	if err != nil {
+		diagnostic.Error = err.Error()
+	}
+
+	return diagnostic
 }
 
 // SetError sets the deployment error (thread-safe)
@@ -217,12 +297,39 @@ func (d *Deployment) startEventLoop() {
 				// Start verticle synchronously - DeployVerticle() waits for Start() to complete
 				// Log start time for timeout diagnostics
 				startTime := time.Now()
+
+				// Record start time for diagnostics
+				d.mu.Lock()
+				d.startTime = startTime
+				d.mu.Unlock()
+
 				logger := NewDefaultLogger()
 				logger.Info(fmt.Sprintf("Starting verticle for deployment %s (timeout: %v)", d.ID, d.startTimeout))
 				err := d.Verticle.Start(d.fluxorCtx)
 				elapsed := time.Since(startTime)
+
+				// Record start duration for diagnostics
+				d.mu.Lock()
+				d.startDuration = elapsed
+				d.mu.Unlock()
+
 				if err != nil {
+					// Record error before state transition
+					d.mu.Lock()
+					d.err = err
+					d.mu.Unlock()
+
+					// setState will record the transition, but we need to record the error
 					d.setState(StateFailed)
+
+					// Update the last transition with error
+					d.historyMu.Lock()
+					if len(d.stateHistory) > 0 {
+						lastIdx := len(d.stateHistory) - 1
+						d.stateHistory[lastIdx].Error = err.Error()
+					}
+					d.historyMu.Unlock()
+
 					d.SetError(err)
 					logger.Error(fmt.Sprintf("Verticle Start() failed for deployment %s after %v: %v", d.ID, elapsed, err))
 					if cmd.reply != nil {

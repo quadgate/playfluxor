@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/core/concurrency"
+	"github.com/fluxorio/fluxor/pkg/core/eventloop"
 	"github.com/fluxorio/fluxor/pkg/core/failfast"
 	"github.com/nats-io/nats.go"
 )
@@ -28,6 +29,13 @@ type ClusterNATSConfig struct {
 	// ExecutorConfig controls bounded handler execution.
 	// If zero, defaults are used.
 	ExecutorConfig concurrency.ExecutorConfig
+
+	// UseEventLoopGroup enables EventLoopGroup for CPU-based routing
+	// Default: false (backward compatible)
+	UseEventLoopGroup bool
+
+	// EventLoopConfig configures EventLoopGroup (only used if UseEventLoopGroup is true)
+	EventLoopConfig eventloop.EventLoopConfig
 }
 
 // NewClusterEventBusNATS creates a clustered EventBus backed by NATS.
@@ -76,7 +84,7 @@ func NewClusterEventBusNATS(ctx context.Context, gocmd GoCMD, cfg ClusterNATSCon
 
 	executor := concurrency.NewExecutor(ctx, execCfg)
 
-	return &clusterNATSEventBus{
+	eb := &clusterNATSEventBus{
 		ctx:            ctx,
 		gocmd:          gocmd,
 		nc:             nc,
@@ -84,7 +92,23 @@ func NewClusterEventBusNATS(ctx context.Context, gocmd GoCMD, cfg ClusterNATSCon
 		requestTimeout: reqTimeout,
 		executor:       executor,
 		logger:         NewDefaultLogger(),
-	}, nil
+	}
+
+	// Create EventLoopGroup if enabled
+	if cfg.UseEventLoopGroup {
+		loopConfig := cfg.EventLoopConfig
+		if loopConfig.NumLoops == 0 && loopConfig.QueueSize == 0 {
+			loopConfig = eventloop.DefaultEventLoopConfig()
+		}
+		loopGroup, err := eventloop.NewEventLoopGroup(ctx, loopConfig)
+		if err != nil {
+			eb.logger.Error(fmt.Sprintf("Failed to create EventLoopGroup: %v, falling back to Executor-only", err))
+		} else {
+			eb.loopGroup = loopGroup
+		}
+	}
+
+	return eb, nil
 }
 
 type clusterNATSEventBus struct {
@@ -96,8 +120,9 @@ type clusterNATSEventBus struct {
 	prefix         string
 	requestTimeout time.Duration
 
-	executor concurrency.Executor
-	logger   Logger
+	executor  concurrency.Executor
+	loopGroup *eventloop.EventLoopGroup // EventLoopGroup for CPU-based routing (optional)
+	logger    Logger
 }
 
 func (eb *clusterNATSEventBus) Publish(address string, body interface{}) error {
@@ -303,6 +328,42 @@ func (c *clusterNATSConsumer) Unregister() error {
 
 func (c *clusterNATSConsumer) onMsg(_ string) nats.MsgHandler {
 	return func(nm *nats.Msg) {
+		// If EventLoopGroup is enabled, dispatch through it
+		if c.eb.loopGroup != nil {
+			// Extract headers for key extraction
+			headers := make(map[string]string)
+			for k, v := range nm.Header {
+				if len(v) > 0 {
+					headers[k] = v[0]
+				}
+			}
+
+			// Create event for EventLoopGroup
+			event := &eventloop.Event{
+				Key:     "", // Will be extracted by dispatcher from headers
+				Address: c.address,
+				Body:    nm.Data,
+				Headers: headers,
+				Handler: func(ctx context.Context, ev *eventloop.Event) error {
+					// Forward to handler via executor
+					task := concurrency.NewNamedTask(
+						"cluster-nats-consumer."+c.address,
+						func(ctx context.Context) error {
+							return c.handleMsg(nm)
+						},
+					)
+					return c.eb.executor.Submit(task)
+				},
+			}
+
+			// Dispatch to EventLoopGroup
+			if err := c.eb.loopGroup.Dispatch(c.eb.ctx, event); err != nil {
+				c.eb.logger.Info(fmt.Sprintf("cluster consumer overloaded for %s: %v", c.address, err))
+			}
+			return
+		}
+
+		// Original flow: direct executor submission
 		// Bounded execution through executor; drop if queue is full.
 		task := concurrency.NewNamedTask(
 			"cluster-nats-consumer."+c.address,

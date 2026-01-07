@@ -89,12 +89,14 @@ func (v *ApiGatewayVerticle) Start(ctx core.FluxorContext) error {
 		return c.JSON(200, resp)
 	})
 
-	// Start HTTP server - blocking operation, but framework calls Start() in goroutine
+	// Start HTTP server in background goroutine (non-blocking)
+	// Start() must return quickly - blocking operations should run in goroutines
 	logger.Info("Starting HTTP server on:", v.addr)
-	if err := v.server.Start(); err != nil {
-		logger.Error("HTTP server failed to start:", err)
-		return err
-	}
+	go func() {
+		if err := v.server.Start(); err != nil {
+			logger.Error("HTTP server failed to start:", err)
+		}
+	}()
 
 	return nil
 }

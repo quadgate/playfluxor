@@ -11,13 +11,21 @@ import (
 )
 
 func main() {
+	// Create app with embedded NATS server via BootstrapHook
 	app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
+		// BootstrapHook starts embedded NATS server before EventBus creation
+		BootstrapHook: entrypoint.StartEmbeddedNATS,
+		// EventBusFactory reads nats_url from config (set by BootstrapHook)
 		EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
 			natsCfg, _ := cfg["nats"].(map[string]any)
-			url, _ := natsCfg["url"].(string)
 			prefix, _ := natsCfg["prefix"].(string)
+			if prefix == "" {
+				prefix = "fluxor.demo"
+			}
+			// Read nats_url from config (set by BootstrapHook)
+			natsURL, _ := cfg["nats_url"].(string)
 			return core.NewClusterEventBusJetStream(ctx, gocmd, core.ClusterJetStreamConfig{
-				URL:     url,
+				URL:     natsURL,
 				Prefix:  prefix,
 				Service: "api-gateway",
 			})
@@ -28,5 +36,5 @@ func main() {
 	}
 
 	_, _ = app.DeployVerticle(verticles.NewApiGatewayVerticle())
-	_ = app.Start()
+	_ = app.Start() // Blocks until SIGINT/SIGTERM, handles shutdown automatically
 }
