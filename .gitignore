@@ -124,5 +124,4 @@ example
 *.properties
 *.exe
 # sqlite
-*.db.cursorrules
-# CURSOR_GUIDE.md
+*.db

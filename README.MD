@@ -1,480 +1,384 @@
-# Hướng dẫn sử dụng Cursor AI với Fluxor Project
+# URL Shortener Service
 
-## Giới thiệu
+A high-performance URL shortener service with basic analytics, built with Go and the Fluxor framework.
 
-Chào mừng bạn đến với **Fluxor Project**! 🚀
+> **Location:** This example is located in `examples/url-shortener/`
 
-Fluxor là một **Enterprise Event-Driven Runtime Engine** cho Go, được thiết kế để xây dựng các hệ thống backend hiệu năng cao với kiến trúc event-driven tương tự Vert.x.
+## Features
 
-### Về Cursor AI trong Project này
+- ✅ **URL Shortening**: Create short URLs from long URLs
+- ✅ **Custom Codes**: Support for custom short codes
+- ✅ **Analytics**: Track clicks, unique IPs, and access patterns
+- ✅ **Fast Redirects**: Efficient URL redirection with click tracking
+- ✅ **Health Checks**: Built-in health check endpoint
+- ✅ **Dockerized**: Ready-to-use Docker container
+- ✅ **Kubernetes Ready**: Complete K8s manifests included
+- ✅ **CI/CD**: GitHub Actions for linting and testing
 
-Project này được cấu hình đặc biệt để làm việc với **Cursor AI** - một AI coding assistant mạnh mẽ. Khi bạn mở project trong Cursor, AI sẽ:
+## Technical Specifications
 
-- ✅ **Hiểu rõ architecture** của Fluxor (Reactor, EventBus, Verticle patterns)
-- ✅ **Suggest code đúng patterns** dựa trên `.cursorrules` file
-- ✅ **Giúp bạn navigate codebase** nhanh chóng
-- ✅ **Generate code** theo đúng conventions của project
-- ✅ **Refactor an toàn** với hiểu biết về toàn bộ codebase
+### Architecture
+- **Language**: Go 1.24
+- **Framework**: PlayFluxor (event-driven runtime)
+- **HTTP Server**: FastHTTP (valyala/fasthttp)
+- **Database**: SQLite (can be easily switched to PostgreSQL)
+- **Storage**: File-based SQLite database
 
-**File `.cursorrules`** trong project chứa tất cả các rules và patterns mà Cursor AI sẽ sử dụng để giúp bạn code đúng chuẩn. Bạn không cần phải nhớ tất cả các patterns - chỉ cần hỏi Cursor AI!
+### API Endpoints
 
-### Lợi ích khi sử dụng Cursor AI
+#### `POST /api/shorten`
+Create a short URL from a long URL.
 
-Hướng dẫn này sẽ giúp bạn sử dụng **Cursor AI** hiệu quả khi contribute vào project Fluxor, giúp bạn:
-- Hiểu nhanh codebase với sự hỗ trợ của AI
-- Viết code đúng patterns và conventions
-- Refactor an toàn
-- Debug hiệu quả
-- Viết tests chất lượng
+**Request:**
+```json
+{
+  "url": "https://example.com/very/long/url",
+  "custom_code": "optional-custom-code"
+}
+```
 
-## Tại sao dùng Cursor với Fluxor?
+**Response:**
+```json
+{
+  "short_url": "http://localhost:8080/abc12345",
+  "original_url": "https://example.com/very/long/url"
+}
+```
 
-1. **Hiểu architecture phức tạp**: Fluxor có nhiều patterns (Reactor, EventBus, Verticle) - Cursor giúp bạn hiểu nhanh
-2. **Code đúng pattern**: Cursor được cấu hình với `.cursorrules` để suggest code đúng chuẩn
-3. **Tìm code liên quan**: Cursor có thể tìm các file/function liên quan nhanh chóng
-4. **Refactor an toàn**: Cursor giúp refactor với hiểu biết về toàn bộ codebase
-5. **Viết tests**: Cursor có thể generate tests dựa trên code hiện có
+#### `GET /:code`
+Redirect to the original URL. Automatically tracks clicks.
 
-## Setup
+**Response:** HTTP 302 Redirect
 
-### 1. Cài đặt Cursor
+#### `GET /api/analytics/:code`
+Get analytics for a short URL.
 
-1. Download Cursor từ [cursor.sh](https://cursor.sh)
-2. Cài đặt và mở Cursor
-3. Cursor sẽ tự động đọc `.cursorrules` file trong project
+**Response:**
+```json
+{
+  "short_code": "abc12345",
+  "original_url": "https://example.com/very/long/url",
+  "created_at": "2024-01-01T00:00:00Z",
+  "total_clicks": 42,
+  "unique_ips": 15,
+  "clicks": [
+    {
+      "id": 1,
+      "short_code": "abc12345",
+      "ip_address": "127.0.0.1",
+      "user_agent": "Mozilla/5.0...",
+      "clicked_at": "2024-01-01T00:00:00Z"
+    }
+  ]
+}
+```
 
-### 2. Clone và Setup Project
+#### `GET /health`
+Health check endpoint.
+
+**Response:**
+```json
+{
+  "status": "UP",
+  "service": "url-shortener"
+}
+```
+
+## Prerequisites
+
+- Go 1.24 or later
+- Docker (optional, for containerized deployment)
+- Kubernetes cluster (optional, for K8s deployment)
+
+## Local Development
+
+### Running Locally
+
+1. **Clone the repository:**
+```bash
+cd examples/url-shortener
+```
+
+2. **Set environment variables (optional):**
+```bash
+export PORT=8080
+export DB_PATH=urlshortener.db
+export BASE_URL=http://localhost:8080
+```
+
+3. **Run the service:**
+```bash
+go run .
+```
+
+Or build and run:
+```bash
+go build -o url-shortener .
+./url-shortener
+```
+
+The service will start on `http://localhost:8080`
+
+### Testing
+
+From the `examples/url-shortener` directory, run the test suite:
+```bash
+go test -v ./...
+```
+
+Run tests with coverage:
+```bash
+go test -v -coverprofile=coverage.out ./...
+go tool cover -html=coverage.out
+```
+
+### Example Usage
+
+**Shorten a URL:**
+```bash
+curl -X POST http://localhost:8080/api/shorten \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com/very/long/url"}'
+```
+
+**Access the short URL:**
+```bash
+curl -L http://localhost:8080/abc12345
+```
+
+**Get analytics:**
+```bash
+curl http://localhost:8080/api/analytics/abc12345
+```
+
+## Docker Deployment
+
+### Build the Docker Image
+
+From the repository root:
+```bash
+docker build -f examples/url-shortener/Dockerfile -t url-shortener:latest .
+```
+
+**Note:** The Dockerfile expects the build context to be the repository root, and it builds from `./cmd/url-shortener`. If your code is in `examples/url-shortener`, you may need to update the Dockerfile build command to `./examples/url-shortener` instead.
+
+Alternatively, build from the `examples/url-shortener` directory with a custom Dockerfile that uses the correct path.
+
+### Run with Docker
 
 ```bash
-# Clone repository
-git clone <repository-url>
-cd fluxor-homework
-
-# Install dependencies
-go mod download
-
-# Verify setup
-go build ./...
+docker run -d \
+  -p 8080:8080 \
+  -e PORT=8080 \
+  -e BASE_URL=http://localhost:8080 \
+  -v $(pwd)/examples/url-shortener/data:/data \
+  --name url-shortener \
+  url-shortener:latest
 ```
 
-### 3. Cấu hình Cursor
+### Docker Compose (Optional)
 
-Cursor sẽ tự động đọc `.cursorrules` file. Không cần cấu hình thêm.
+Create a `docker-compose.yml` in `examples/url-shortener`:
 
-**Lưu ý**: Đảm bảo file `.cursorrules` ở root directory của project.
-
-## Workflow với Cursor
-
-### 1. Đọc và hiểu Codebase
-
-#### Sử dụng Chat để hỏi về architecture
-
-**Prompt ví dụ:**
-```
-"Giải thích cách EventBus hoạt động trong Fluxor"
-"Làm thế nào để tạo một Verticle mới?"
-"Reactor pattern được implement như thế nào?"
-```
-
-#### Sử dụng Codebase Search
-
-- **Cmd/Ctrl + K**: Mở command palette
-- **@codebase**: Tìm kiếm trong toàn bộ codebase
-- **@files**: Tìm file cụ thể
-
-**Ví dụ:**
-```
-@codebase How does backpressure work?
-@files Find all BaseVerticle implementations
-```
-
-### 2. Tìm Code Liên Quan
-
-#### Sử dụng "Go to Definition" và "Find References"
-
-- **F12**: Go to definition
-- **Shift + F12**: Find all references
-- **Cmd/Ctrl + Click**: Navigate to definition
-
-#### Sử dụng Chat để tìm code
-
-**Prompt ví dụ:**
-```
-"Tìm tất cả các Verticle sử dụng BaseService"
-"Tìm các HTTP endpoint trong pkg/web"
-"Tìm các test cases cho EventBus"
-```
-
-### 3. Refactor An Toàn
-
-#### Sử dụng Cursor để refactor
-
-1. **Select code** cần refactor
-2. **Cmd/Ctrl + K** để mở chat
-3. **Prompt**: "Refactor this code to use BaseVerticle pattern"
-
-**Ví dụ:**
-```
-"Refactor this code to use BaseService instead of manual EventBus handling"
-"Extract this logic into a separate component using BaseComponent"
-```
-
-#### Kiểm tra sau khi refactor
-
-- Chạy tests: `go test ./...`
-- Chạy linter: `golangci-lint run`
-- Kiểm tra CI/CD: Push và xem GitHub Actions
-
-### 4. Viết Tests
-
-#### Generate tests với Cursor
-
-**Prompt ví dụ:**
-```
-"Generate unit tests for this function"
-"Create integration tests for this Verticle"
-"Write table-driven tests for this handler"
-```
-
-#### Best practices khi viết tests
-
-1. **Sử dụng table-driven tests** cho multiple scenarios
-2. **Mock interfaces** thay vì concrete types
-3. **Test error cases** không chỉ happy path
-4. **Test concurrency** cho EventBus và WorkerPool
-
-**Ví dụ prompt:**
-```
-"Generate table-driven tests for this function with error cases"
-"Create tests that verify EventBus message handling"
-```
-
-## Tips cho Contributors
-
-### 1. Các Prompts Hữu Ích
-
-#### Hiểu Architecture
-```
-"Giải thích kiến trúc của Fluxor runtime"
-"Làm thế nào Reactor pattern hoạt động?"
-"EventBus và WorkerPool khác nhau như thế nào?"
-```
-
-#### Tìm Code Patterns
-```
-"Tìm tất cả các ví dụ sử dụng BaseVerticle"
-"Tìm các HTTP server implementations"
-"Tìm các workflow node implementations"
-```
-
-#### Code Generation
-```
-"Tạo một Verticle mới sử dụng BaseVerticle pattern"
-"Tạo một HTTP endpoint với FastRouter"
-"Tạo một service sử dụng BaseService"
-```
-
-#### Debug
-```
-"Tại sao code này có thể bị race condition?"
-"Làm thế nào để fix lỗi backpressure này?"
-"Tại sao test này fail?"
-```
-
-### 2. Sử dụng Cursor để hiểu Architecture
-
-#### Hỏi về Patterns
-
-**Prompt:**
-```
-"Giải thích Premium Pattern (Base Classes) trong Fluxor"
-"Khi nào nên dùng BaseVerticle vs BaseService?"
-"Làm thế nào để implement request-reply pattern?"
-```
-
-#### Hỏi về Best Practices
-
-**Prompt:**
-```
-"Best practices khi tạo một Verticle mới"
-"Làm thế nào để handle errors đúng cách?"
-"Khi nào nên dùng WorkerPool?"
+```yaml
+version: '3.8'
+services:
+  url-shortener:
+    build:
+      context: ../..
+      dockerfile: examples/url-shortener/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - BASE_URL=http://localhost:8080
+      - DB_PATH=/data/urlshortener.db
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
 ```
 
-### 3. Sử dụng Cursor để viết Code đúng Pattern
-
-#### Generate Code với Pattern
-
-**Prompt:**
-```
-"Tạo một Verticle mới với BaseVerticle, có consumer cho address 'user.service'"
-"Tạo một HTTP server với FastHTTPServer, có endpoint /health và /api/users"
-"Tạo một service với BaseService, handle request-reply pattern"
-```
-
-#### Refactor để đúng Pattern
-
-**Prompt:**
-```
-"Refactor code này để sử dụng BaseVerticle thay vì manual implementation"
-"Refactor để sử dụng EventBus thay vì direct function calls"
-"Refactor để handle blocking work với WorkerPool"
-```
-
-### 4. Debug với Cursor
-
-#### Phân tích lỗi
-
-**Prompt:**
-```
-"Tại sao code này có thể deadlock?"
-"Phân tích race condition trong code này"
-"Tại sao test này flaky?"
-```
-
-#### Fix bugs
-
-**Prompt:**
-```
-"Fix lỗi backpressure trong code này"
-"Fix race condition này"
-"Fix memory leak trong code này"
-```
-
-## Ví dụ Thực Tế
-
-### 1. Thêm một Endpoint Mới
-
-**Bước 1: Hỏi Cursor về pattern**
-```
-"Làm thế nào để thêm một HTTP endpoint mới trong Fluxor?"
-```
-
-**Bước 2: Xem code hiện có**
-```
-@codebase Find HTTP endpoint examples in pkg/web
-```
-
-**Bước 3: Generate code**
-```
-"Thêm endpoint GET /api/users/:id vào FastRouter trong MyVerticle"
-```
-
-**Bước 4: Viết tests**
+Run with:
+```bash
+cd examples/url-shortener
+docker-compose up -d
 ```
-"Generate tests cho endpoint /api/users/:id"
-```
 
-### 2. Thêm một Verticle Mới
+## Kubernetes Deployment
 
-**Bước 1: Hỏi về pattern**
-```
-"Làm thế nào để tạo một Verticle mới với BaseVerticle?"
-```
+### Prerequisites
 
-**Bước 2: Generate code**
-```
-"Tạo một Verticle mới tên UserVerticle, sử dụng BaseVerticle, có consumer cho 'user.events'"
-```
+- Kubernetes cluster (v1.20+)
+- kubectl configured
+- Storage class for PersistentVolumeClaim (optional)
 
-**Bước 3: Deploy verticle**
-```
-"Làm thế nào để deploy verticle này trong main.go?"
-```
+### Deploy to Kubernetes
 
-**Bước 4: Viết tests**
+1. **Update ConfigMap** with your domain:
+```bash
+# Edit examples/url-shortener/k8s/configmap.yaml and set base-url
+kubectl apply -f examples/url-shortener/k8s/configmap.yaml
 ```
-"Generate integration tests cho UserVerticle"
-```
 
-### 3. Thêm một Workflow Node Mới
-
-**Bước 1: Hiểu workflow engine**
-```
-"Làm thế nào workflow engine hoạt động trong pkg/workflow?"
+2. **Create PersistentVolumeClaim:**
+```bash
+kubectl apply -f examples/url-shortener/k8s/pvc.yaml
 ```
 
-**Bước 2: Xem examples**
+3. **Deploy the application:**
+```bash
+kubectl apply -f examples/url-shortener/k8s/deployment.yaml
+kubectl apply -f examples/url-shortener/k8s/service.yaml
 ```
-@codebase Find workflow node implementations
-```
 
-**Bước 3: Implement node**
-```
-"Tạo một workflow node mới tên 'customFunction' trong pkg/workflow"
+4. **Optional: Deploy Ingress:**
+```bash
+# Edit examples/url-shortener/k8s/ingress.yaml with your domain
+kubectl apply -f examples/url-shortener/k8s/ingress.yaml
 ```
 
-**Bước 4: Tests**
-```
-"Generate tests cho customFunction workflow node"
-```
+### Verify Deployment
 
-### 4. Fix Bug với Cursor
+```bash
+# Check pods
+kubectl get pods -l app=url-shortener
 
-**Bước 1: Phân tích bug**
-```
-"Phân tích lỗi này: [paste error message]"
-```
+# Check service
+kubectl get svc url-shortener
 
-**Bước 2: Tìm root cause**
-```
-@codebase Find where this error could occur
+# Check logs
+kubectl logs -l app=url-shortener -f
 ```
 
-**Bước 3: Fix**
-```
-"Fix bug này: [describe bug]"
-```
+### Scaling
 
-**Bước 4: Verify**
+Scale the deployment:
+```bash
+kubectl scale deployment url-shortener --replicas=5
 ```
-"Generate tests để verify fix này"
-```
-
-## Best Practices
 
-### 1. Khi nào nên dùng Cursor
+**Note:** When scaling, each pod will have its own database file. For production, consider:
+- Using a shared database (PostgreSQL)
+- Using a distributed storage solution
+- Implementing database replication
 
-✅ **Nên dùng khi:**
-- Cần hiểu codebase nhanh
-- Generate boilerplate code
-- Refactor code
-- Viết tests
-- Debug complex issues
-- Tìm code patterns
+## Environment Variables
 
-❌ **Không nên dùng khi:**
-- Viết business logic phức tạp (nên tự code để hiểu rõ)
-- Security-critical code (nên review kỹ)
-- Performance-critical paths (nên optimize manually)
-
-### 2. Khi nào nên tự code
-
-✅ **Nên tự code khi:**
-- Business logic quan trọng
-- Algorithm phức tạp
-- Performance optimization
-- Security-sensitive code
-
-### 3. Code Review Checklist
-
-Trước khi submit PR, kiểm tra:
-
-- [ ] Code follow patterns (BaseVerticle, BaseService, etc.)
-- [ ] No blocking on reactor
-- [ ] Proper error handling
-- [ ] Tests written và passing
-- [ ] Linter passes (`golangci-lint run`)
-- [ ] CI/CD passes
-- [ ] Documentation updated (nếu cần)
-- [ ] Performance considered (backpressure, queue sizes)
-
-**Sử dụng Cursor để check:**
-```
-"Review code này theo Fluxor best practices"
-"Check xem code này có vi phạm reactor pattern không?"
-"Verify error handling trong code này"
-```
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `PORT` | HTTP server port | `8080` |
+| `DB_PATH` | Path to SQLite database file | `urlshortener.db` |
+| `BASE_URL` | Base URL for short links | `http://localhost:8080` |
+
+## Database Schema
+
+### URLs Table
+```sql
+CREATE TABLE urls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    short_code TEXT NOT NULL UNIQUE,
+    original_url TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+### Clicks Table
+```sql
+CREATE TABLE clicks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    short_code TEXT NOT NULL,
+    ip_address TEXT,
+    user_agent TEXT,
+    clicked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (short_code) REFERENCES urls(short_code) ON DELETE CASCADE
+);
+```
+
+## Production Considerations
+
+### Database
+For production, consider switching to PostgreSQL:
+
+1. Update `examples/url-shortener/main.go` to use PostgreSQL driver
+2. Update connection string
+3. Update SQL queries if needed (SQLite and PostgreSQL have minor differences)
+
+### Performance
+- The service uses FastHTTP for high performance
+- SQLite is suitable for moderate traffic
+- For high traffic, use PostgreSQL with connection pooling
+- Consider adding Redis for caching frequently accessed URLs
+
+### Security
+- Add rate limiting to prevent abuse
+- Validate and sanitize input URLs
+- Implement authentication for analytics endpoints
+- Use HTTPS in production
+- Add CORS headers if needed
+
+### Monitoring
+- Health check endpoint: `/health`
+- Add Prometheus metrics (can extend with Fluxor's observability package)
+- Set up logging aggregation
+- Monitor database size and performance
+
+## CI/CD
+
+GitHub Actions workflow (`.github/workflows/ci.yml`) includes:
+- **Linting**: golangci-lint
+- **Testing**: Unit tests with coverage
+- **Building**: Binary and Docker image builds
+
+The workflow runs on:
+- Push to main/master/develop branches
+- Pull requests to main/master/develop branches
+
+**Note:** The CI/CD workflow should be configured to build from `examples/url-shortener` directory.
 
 ## Troubleshooting
 
-### 1. Cursor không hiểu project structure
+### Database Locked
+If you see "database is locked" errors:
+- Ensure only one instance is writing to the database
+- For multiple instances, use PostgreSQL or a distributed database
 
-**Giải pháp:**
-- Đảm bảo `.cursorrules` file ở root directory
-- Reload Cursor window: `Cmd/Ctrl + Shift + P` → "Reload Window"
-- Check xem Cursor có đọc được `.cursorrules` không
+### Port Already in Use
+```bash
+# Find process using port 8080
+lsof -i :8080
 
-### 2. Cursor suggest code sai pattern
-
-**Giải pháp:**
-- Reference `.cursorrules` file trong prompt: "Theo .cursorrules, làm thế nào để..."
-- Show example code: "Theo pattern này [paste example], tạo code tương tự"
-- Be specific: "Sử dụng BaseVerticle pattern, không dùng manual implementation"
-
-### 3. Cursor không tìm được code
-
-**Giải pháp:**
-- Sử dụng `@codebase` để search
-- Be specific về package: "Tìm trong pkg/core"
-- Sử dụng grep/search trong Cursor
-
-### 4. Generated code không đúng
-
-**Giải pháp:**
-- Review code carefully trước khi commit
-- Run tests và linter
-- Ask Cursor to explain: "Giải thích code này làm gì?"
-- Iterate: "Fix code này để đúng pattern hơn"
-
-## Advanced Tips
-
-### 1. Sử dụng Multi-file Context
-
-Khi làm việc với nhiều files:
-```
-"Xem file A và file B, refactor để sử dụng pattern từ file C"
+# Kill the process or use a different port
+export PORT=8081
 ```
 
-### 2. Sử dụng Codebase Search
+### Kubernetes Pods Not Starting
+```bash
+# Check pod status
+kubectl describe pod <pod-name>
 
-```
-@codebase How is BaseVerticle used in examples?
-@files Find all test files for pkg/core
-```
+# Check logs
+kubectl logs <pod-name>
 
-### 3. Custom Prompts
-
-Tạo custom prompts cho common tasks:
-
-**Prompt template:**
-```
-"Tạo một [component type] mới với:
-- Name: [name]
-- Pattern: [pattern]
-- Features: [features]
-- Tests: [test requirements]"
+# Check PVC
+kubectl get pvc
 ```
 
-### 4. Code Review với Cursor
+## License
 
-```
-"Review PR này theo Fluxor best practices:
-- Check reactor pattern compliance
-- Verify error handling
-- Check performance considerations
-- Suggest improvements"
-```
+This project is part of the Fluxor framework.
 
-## Resources
+## Contributing
 
-### Documentation
-- `.cursorrules` - Rules cho Cursor AI
-- `pkg/core/BASE_CLASSES.md` - Base classes documentation
-- `pkg/entrypoint/README.md` - Entrypoint patterns
-- `README.md` - Project overview
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Add tests
+5. Ensure linting passes
+6. Submit a pull request
 
-### Examples
-- `cmd/get-started/` - HTTPS server example
-- `examples/url-shortener/` - URL shortener service
-- `examples/todo-api/` - Todo API example
-- `examples/fluxor-project/` - Multi-service example
+## Support
 
-### CI/CD
-- `.github/workflows/` - GitHub Actions workflows
-- Check workflows để hiểu testing requirements
+For issues and questions, please open an issue in the repository.
 
-## Kết luận
-
-Cursor AI là công cụ mạnh mẽ để contribute vào Fluxor project. Với `.cursorrules` và hướng dẫn này, bạn có thể:
-
-1. ✅ Hiểu codebase nhanh chóng
-2. ✅ Viết code đúng patterns
-3. ✅ Refactor an toàn
-4. ✅ Debug hiệu quả
-5. ✅ Viết tests chất lượng
-
-**Nhớ**: Luôn review code generated bởi Cursor, đặc biệt cho business logic và security-critical code.
-
-Happy coding với Cursor! 🚀
+HappyCoding
 
