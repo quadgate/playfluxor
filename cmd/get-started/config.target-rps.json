@@ -1,0 +1,26 @@
+{
+  "server": {
+    "configMode": "target-rps",
+    "targetRPS": 100000,
+    "avgLatencyMs": 10,
+    "addr": ":8080",
+    "readTimeoutSec": 10,
+    "writeTimeoutSec": 10
+  },
+  "tls": {
+    "enabled": false,
+    "certFile": "",
+    "keyFile": "",
+    "caFile": "",
+    "domain": "localhost"
+  },
+  "metrics": {
+    "enabled": true,
+    "intervalSec": 5
+  },
+  "service": {
+    "name": "get-started-target-rps",
+    "version": "1.0.0"
+  }
+}
+

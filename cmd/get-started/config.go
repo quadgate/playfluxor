@@ -20,16 +20,24 @@ type AppConfig struct {
 
 // ServerConfig configures the HTTP/HTTPS server
 type ServerConfig struct {
-	Addr               string `json:"addr"`               // Server address (e.g., ":443")
-	MaxCCU             int    `json:"maxCCU"`             // Maximum concurrent users
-	UtilizationPercent int    `json:"utilizationPercent"` // Target utilization (67% recommended)
-	Workers            int    `json:"workers"`            // Number of worker goroutines
-	MaxQueue           int    `json:"maxQueue"`           // Maximum queue size
-	ReadTimeoutSec     int    `json:"readTimeoutSec"`     // Read timeout in seconds
-	WriteTimeoutSec    int    `json:"writeTimeoutSec"`    // Write timeout in seconds
-	MaxConns           int    `json:"maxConns"`           // Maximum connections
-	ReadBufferSize     int    `json:"readBufferSize"`     // Read buffer size
-	WriteBufferSize    int    `json:"writeBufferSize"`    // Write buffer size
+	// ConfigMode: "default", "high-throughput", "custom", "target-rps"
+	// - "default": Use DefaultFastHTTPServerConfig (100 workers, 10k queue)
+	// - "high-throughput": Use HighThroughputIOBoundConfig (2000 workers, 50k queue)
+	// - "target-rps": Use HighThroughputIOBoundConfigWithTargetRPS (calculate from TargetRPS and AvgLatencyMs)
+	// - "custom": Use values from config file
+	ConfigMode          string `json:"configMode"`          // Configuration mode
+	TargetRPS          int    `json:"targetRPS"`           // Target RPS (for target-rps mode)
+	AvgLatencyMs       int    `json:"avgLatencyMs"`        // Average latency in ms (for target-rps mode)
+	Addr               string `json:"addr"`                // Server address (e.g., ":443")
+	MaxCCU             int    `json:"maxCCU"`               // Maximum concurrent users
+	UtilizationPercent int    `json:"utilizationPercent"`   // Target utilization (67% recommended)
+	Workers            int    `json:"workers"`              // Number of worker goroutines (for custom mode)
+	MaxQueue           int    `json:"maxQueue"`             // Maximum queue size (for custom mode)
+	ReadTimeoutSec     int    `json:"readTimeoutSec"`       // Read timeout in seconds
+	WriteTimeoutSec    int    `json:"writeTimeoutSec"`      // Write timeout in seconds
+	MaxConns           int    `json:"maxConns"`              // Maximum connections
+	ReadBufferSize     int    `json:"readBufferSize"`       // Read buffer size
+	WriteBufferSize    int    `json:"writeBufferSize"`      // Write buffer size
 }
 
 // TLSConfig holds TLS configuration
@@ -59,8 +67,8 @@ func DefaultConfig() *AppConfig {
 		Server: ServerConfig{
 			Addr:               ":8443",
 			MaxCCU:             100000,
-			UtilizationPercent: 67,
-			Workers:            500,
+			UtilizationPercent: 80,
+			Workers:            1000,
 			MaxQueue:           50000,
 			ReadTimeoutSec:     10,
 			WriteTimeoutSec:    10,

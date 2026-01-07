@@ -46,38 +46,104 @@ go build -o hellowork .
 
 ```bash
 # With default config (requires sudo for port 443)
-sudo ./hellowork
+sudo ./get-started
 
 # With custom config
-./hellowork config.json
+./get-started config.json
+
+# High-throughput IO-bound mode (recommended for load testing)
+./get-started config.high-throughput.json
+
+# Target RPS mode
+./get-started config.target-rps.json
 
 # HTTP-only mode (modify config.json with tls.enabled=false)
-./hellowork
+./get-started
 ```
 
 ### 4. Test the Server
 
 ```bash
 # Health check
-curl -k https://localhost:443/health
+curl http://localhost:8080/health
 
 # Ping (minimal latency)
-curl -k https://localhost:443/ping
+curl http://localhost:8080/ping
 
-# Server metrics
-curl -k https://localhost:443/metrics
+# Server metrics (built-in endpoint)
+curl http://localhost:8080/metrics | jq
 
-# Server info
-curl -k https://localhost:443/info
+# Custom metrics endpoint (with more details)
+curl http://localhost:8080/metrics | jq '.server'
 ```
 
 ## Configuration
 
-Configuration is stored in `config.json`:
+Configuration is stored in `config.json`. The server supports multiple configuration modes:
+
+### Configuration Modes
+
+| Mode | Description | Workers | Queue | Use Case |
+|------|-------------|---------|-------|----------|
+| `"default"` | Default config (100 workers, 10k queue) | 100 | 10000 | General purpose |
+| `"high-throughput"` | High-throughput IO-bound (2000 workers, 50k queue) | 2000 | 50000 | High RPS IO-bound |
+| `"target-rps"` | Calculate from target RPS and latency | Auto | Auto | Specific RPS target |
+| `"custom"` | Use values from config file | Custom | Custom | Full control |
+
+### Example Configurations
+
+#### 1. High-Throughput IO-Bound (Recommended for Load Testing)
 
 ```json
 {
   "server": {
+    "configMode": "high-throughput",
+    "addr": ":8080",
+    "readTimeoutSec": 10,
+    "writeTimeoutSec": 10
+  },
+  "tls": {
+    "enabled": false
+  },
+  "metrics": {
+    "enabled": true,
+    "intervalSec": 5
+  }
+}
+```
+
+**Usage:**
+```bash
+./get-started config.high-throughput.json
+```
+
+#### 2. Target RPS Mode
+
+```json
+{
+  "server": {
+    "configMode": "target-rps",
+    "targetRPS": 100000,
+    "avgLatencyMs": 10,
+    "addr": ":8080"
+  },
+  "tls": {
+    "enabled": false
+  }
+}
+```
+
+**Usage:**
+```bash
+./get-started config.target-rps.json
+```
+
+#### 3. Custom Configuration
+
+```json
+{
+  "server": {
+    "configMode": "custom",
     "addr": ":443",
     "maxCCU": 100000,
     "utilizationPercent": 67,
@@ -110,11 +176,14 @@ Configuration is stored in `config.json`:
 
 | Option | Description | Default |
 |--------|-------------|---------|
+| `server.configMode` | Configuration mode: "default", "high-throughput", "target-rps", "custom" | `"custom"` |
+| `server.targetRPS` | Target RPS (for target-rps mode) | `100000` |
+| `server.avgLatencyMs` | Average latency in ms (for target-rps mode) | `10` |
 | `server.addr` | Server listen address | `:443` |
 | `server.maxCCU` | Maximum concurrent users | `100000` |
 | `server.utilizationPercent` | Target utilization (67% recommended) | `67` |
-| `server.workers` | Number of worker goroutines | `500` |
-| `server.maxQueue` | Maximum request queue size | `50000` |
+| `server.workers` | Number of worker goroutines (for custom mode) | `500` |
+| `server.maxQueue` | Maximum request queue size (for custom mode) | `50000` |
 | `tls.enabled` | Enable HTTPS/TLS | `true` |
 | `tls.certFile` | Path to TLS certificate | `certs/gitvn.com.crt` |
 | `tls.keyFile` | Path to TLS private key | `certs/gitvn.com.key` |
@@ -134,23 +203,55 @@ Configuration is stored in `config.json`:
 
 ## Performance Tuning
 
-### For 50k+ RPS with HTTPS:
+### For IO-Bound High RPS (CPU Low, RPS Low):
 
-1. **System Limits**: Increase file descriptor limits
+**Symptoms:**
+- CPU utilization low (1-2 cores, 10-30%)
+- RPS not reaching target
+- Network bottleneck unknown
+
+**Solution:**
+
+1. **Use High-Throughput Config:**
    ```bash
+   ./get-started config.high-throughput.json
+   ```
+
+2. **Check System Limits:**
+   ```bash
+   # Run system limits check
+   ../../scripts/check_system_limits.sh
+   
+   # Increase file descriptors
    ulimit -n 100000
    ```
 
-2. **TCP Tuning** (Linux):
+3. **Monitor Metrics:**
    ```bash
-   sysctl -w net.core.somaxconn=65535
-   sysctl -w net.ipv4.tcp_max_syn_backlog=65535
-   sysctl -w net.ipv4.ip_local_port_range="1024 65535"
+   # Check metrics endpoint
+   curl http://localhost:8080/metrics | jq
+   
+   # Watch for:
+   # - queue.utilization > 90% → increase queue size
+   # - requests.rejected > 0 → backpressure rejecting
+   # - ccu.utilization > 90% → increase capacity
    ```
 
-3. **GOMAXPROCS**: Set to number of CPU cores (automatic)
+4. **TCP Tuning** (Linux):
+   ```bash
+   sysctl -w net.core.somaxconn=4096
+   sysctl -w net.ipv4.tcp_max_syn_backlog=4096
+   ```
 
-4. **TLS Session Resumption**: Enabled by default in Go's TLS implementation
+5. **For 50k+ RPS with HTTPS:**
+
+   - Use `"configMode": "high-throughput"` or `"target-rps"`
+   - Increase system file descriptor limits
+   - Monitor `/metrics` endpoint for bottlenecks
+   - GOMAXPROCS: Set to number of CPU cores (automatic)
+   - TLS Session Resumption: Enabled by default in Go's TLS implementation
+
+See [IO-Bound Optimization Guide](../../pkg/web/IO_BOUND_OPTIMIZATION.md) for detailed troubleshooting.
 
 ### Recommended Hardware for 50k+ RPS:
 
