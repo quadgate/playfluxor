@@ -385,7 +385,6 @@ func ExampleCompareCPUBoundIOBound() {
 	fmt.Println("   - Nhiều blocking? → IO-Bound")
 	fmt.Println("   - Ít blocking? → CPU-Bound")
 }
-
 func main() {
 	fmt.Println("Go Runtime Thread & State Management Examples\n")
 	
