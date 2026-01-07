@@ -34,6 +34,7 @@ type AppConfig struct {
 	AI        AIConfig        `config:"ai"`
 	App       AppInfoConfig   `config:"app"`
 	RateLimit RateLimitConfig `config:"ratelimit"`
+	Logger    LoggerConfig    `config:"logger"`
 }
 
 // WorkflowConfig configuration section
@@ -66,6 +67,11 @@ type RateLimitConfig struct {
 	CleanupInterval time.Duration `default:"5m" env:"RATE_LIMIT_CLEANUP_INTERVAL" description:"Interval to cleanup inactive rate limiters"`
 }
 
+// LoggerConfig configuration section for logger
+type LoggerConfig struct {
+	Timezone string `default:"UTC" env:"LOGGER_TIMEZONE" description:"Logger timezone (e.g., UTC+7, UTC-5, UTC+0)"`
+}
+
 // NewAppConfig creates a new AppConfig extending BaseConfig
 func NewAppConfig() *AppConfig {
 	return &AppConfig{
@@ -89,6 +95,9 @@ func NewAppConfig() *AppConfig {
 			RequestsPerMin:  60,
 			BurstSize:       10,
 			CleanupInterval: 5 * time.Minute,
+		},
+		Logger: LoggerConfig{
+			Timezone: "UTC",
 		},
 	}
 }
@@ -148,6 +157,21 @@ type FlowListenerVerticle struct {
 	lastCleanup time.Time                  // Last cleanup time for rate limiters
 	wfVerticle  *workflow.WorkflowVerticle // Workflow verticle for dynamic content
 	ctx         core.FluxorContext         // Store context for workflow execution
+}
+
+// newLoggerWithConfig creates a logger with timezone from config
+// Falls back to UTC if cfg is nil or timezone is empty
+func newLoggerWithConfig(cfg *AppConfig) core.Logger {
+	timezone := "UTC"
+	if cfg != nil && cfg.Logger.Timezone != "" {
+		timezone = cfg.Logger.Timezone
+	}
+	return core.NewLogger(core.LoggerConfig{
+		JSONOutput:       false,
+		Level:            "DEBUG",
+		AppendLogEnabled: false,
+		Timezone:         timezone,
+	})
 }
 
 func NewFlowListenerVerticle(wfVerticle *workflow.WorkflowVerticle) *FlowListenerVerticle {
@@ -403,7 +427,7 @@ func generateDynamicContent(data interface{}) (interface{}, error) {
 
 // registerDynamicContentWorkflow creates and registers a simple workflow for dynamic content
 func (v *FlowListenerVerticle) registerDynamicContentWorkflow() {
-	logger := core.NewDefaultLogger()
+	logger := newLoggerWithConfig(v.cfg)
 
 	// Register custom function
 	v.wfVerticle.RegisterFunction("generateDynamicContent", generateDynamicContent)
@@ -442,7 +466,7 @@ func (v *FlowListenerVerticle) registerDynamicContentWorkflow() {
 // registerAIChatWorkflow creates and registers an AI chat workflow
 // Fail-fast: Validates config is loaded before accessing AI config
 func (v *FlowListenerVerticle) registerAIChatWorkflow() {
-	logger := core.NewDefaultLogger()
+	logger := newLoggerWithConfig(v.cfg)
 
 	// Fail-fast: Config must be loaded
 	if v.cfg == nil {
@@ -1174,7 +1198,7 @@ func (v *FlowListenerVerticle) compressResponse(c *web.FastRequestContext, body 
 
 // reloadTemplates scans html/ folder, loads templates, and registers routes
 func (v *FlowListenerVerticle) reloadTemplates() {
-	logger := core.NewDefaultLogger()
+	logger := newLoggerWithConfig(v.cfg)
 
 	if v.router == nil {
 		logger.Error("Router is nil, cannot register routes")
@@ -1192,11 +1216,16 @@ func (v *FlowListenerVerticle) reloadTemplates() {
 		return
 	}
 
-	logger.Info(fmt.Sprintf("Found %d HTML templates", len(routes)))
-
 	// Track which routes need to be added/updated
 	newTemplates := make(map[string]*template.Template)
 	newModTimes := make(map[string]time.Time)
+	hasChanges := false
+	isInitialLoad := false
+
+	// Check if this is initial load (no templates loaded yet)
+	v.mu.RLock()
+	isInitialLoad = len(v.templates) == 0
+	v.mu.RUnlock()
 
 	// Load templates and check for changes
 	for route, filePath := range routes {
@@ -1229,6 +1258,7 @@ func (v *FlowListenerVerticle) reloadTemplates() {
 				continue
 			}
 			needsReload = true
+			hasChanges = true
 		}
 
 		// Always add to new maps
@@ -1323,6 +1353,13 @@ func (v *FlowListenerVerticle) reloadTemplates() {
 	}
 	v.mu.Unlock()
 
+	// Only log on initial load or when there are actual changes
+	if isInitialLoad {
+		logger.Info(fmt.Sprintf("Found %d HTML templates (initial load)", len(routes)))
+	} else if hasChanges {
+		logger.Info(fmt.Sprintf("Templates reloaded: %d templates (changes detected)", len(routes)))
+	}
+
 	// Invalidate cached template data when properties might have changed
 	// (This is a simple approach - in production, you might want to track property changes)
 	v.dataMu.Lock()
@@ -1332,7 +1369,7 @@ func (v *FlowListenerVerticle) reloadTemplates() {
 
 // watchFiles periodically checks for file changes and reloads templates
 func (v *FlowListenerVerticle) watchFiles(ctx context.Context) {
-	logger := core.NewDefaultLogger()
+	logger := newLoggerWithConfig(v.cfg)
 	ticker := time.NewTicker(2 * time.Second) // Check every 2 seconds
 	defer ticker.Stop()
 
@@ -1350,6 +1387,7 @@ func (v *FlowListenerVerticle) watchFiles(ctx context.Context) {
 }
 
 func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
+	// Use default logger initially (before config is loaded)
 	logger := core.NewDefaultLogger()
 
 	// ============================================================================
@@ -1371,13 +1409,28 @@ func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
 		return fmt.Errorf("fail-fast: configuration is nil after successful load")
 	}
 
+	// Now switch to logger with configured timezone
+	logger = newLoggerWithConfig(cfg)
+	v.cfg = cfg
+
 	logger.Info(fmt.Sprintf("Configuration loaded successfully from: %s", cfg.GetSource()))
 	// Log configuration summary
 	logger.Info(fmt.Sprintf("Service: %s:%d", cfg.Service.Name, cfg.Service.Port))
 	logger.Info(fmt.Sprintf("Server: %s (maxCCU=%d, utilization=%d%%)", cfg.Server.Addr, cfg.Server.MaxCCU, cfg.Server.UtilizationPercent))
 	logger.Info(fmt.Sprintf("Workflow: enabled=%v, id=%s", cfg.Workflow.Enabled, cfg.Workflow.ID))
 	logger.Info(fmt.Sprintf("AI: provider=%s, model=%s, testMode=%v", cfg.AI.Provider, cfg.AI.Model, cfg.AI.TestMode))
-	v.cfg = cfg
+	// Get timezone with fallback to UTC if not configured
+	timezone := cfg.Logger.Timezone
+	if timezone == "" {
+		timezone = "UTC"
+		logger.Info("Logger timezone not configured, using default: UTC")
+	} else {
+		logger.Info(fmt.Sprintf("Logger: timezone=%s", timezone))
+	}
+
+	// Set timezone in global context for application-wide access
+	core.SetTimezone(ctx, timezone)
+	logger.Info(fmt.Sprintf("Timezone set in global context: %s", timezone))
 
 	// Build legacy properties map for backward compatibility
 	v.properties = make(map[string]string)
@@ -1417,10 +1470,14 @@ func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
 			return &workflow.NodeOutput{Data: input.Data}, nil
 		})
 
-		// Register workflows (these depend on properties loaded in Phase 2)
-		v.registerDynamicContentWorkflow()
-		v.registerAIChatWorkflow()
-		logger.Info("Phase 3: Workflow engine setup complete")
+		// Register workflows in background to avoid blocking Start()
+		// These are non-critical for server startup and can complete asynchronously
+		go func() {
+			v.registerDynamicContentWorkflow()
+			v.registerAIChatWorkflow()
+			logger.Info("Phase 3: Workflow engine setup complete (background)")
+		}()
+		logger.Info("Phase 3: Workflow engine setup initiated (async)")
 	} else {
 		logger.Info("Phase 3: Workflow verticle not available, skipping workflow setup")
 	}
@@ -1493,6 +1550,7 @@ func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
 	}
 
 	// Register template-based routes (also requires router)
+	// Do initial template load synchronously (must complete before server starts)
 	v.reloadTemplates()
 	logger.Info("Phase 5: Routes registered")
 
@@ -1564,18 +1622,29 @@ func (v *FlowListenerVerticle) Start(ctx core.FluxorContext) error {
 	logger.Info("Phase 7: Starting HTTP server...")
 	logger.Info("FlowListenerVerticle ready - listening to events")
 
-	// Start HTTP server (blocking operation, but framework calls Start() in goroutine)
-	if err := v.server.Start(); err != nil {
-		logger.Error("HTTP server failed to start:", err)
-		return err
+	// Start HTTP server in goroutine (non-blocking)
+	// This allows Start() to return immediately so deployment can complete
+	serverStarted := make(chan bool, 1)
+	go func() {
+		serverStarted <- true
+		if err := v.server.Start(); err != nil {
+			logger.Error("HTTP server failed to start:", err)
+		}
+	}()
+
+	// Wait briefly to ensure server startup is initiated
+	select {
+	case <-serverStarted:
+		logger.Info("Phase 7: HTTP server startup initiated")
+	case <-time.After(100 * time.Millisecond):
+		logger.Info("Phase 7: HTTP server startup initiated (timeout)")
 	}
 
-	logger.Info("Phase 7: HTTP server started successfully")
 	return nil
 }
 
 func (v *FlowListenerVerticle) Stop(ctx core.FluxorContext) error {
-	logger := core.NewDefaultLogger()
+	logger := newLoggerWithConfig(v.cfg)
 	logger.Info("FlowListenerVerticle Stopped")
 
 	// Stop HTTP server
