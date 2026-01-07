@@ -1,10 +1,21 @@
 package protobuf
 
 import (
+	"errors"
 	"fmt"
 
-	"github.com/fluxorio/fluxor/pkg/core"
 	"google.golang.org/protobuf/proto"
+)
+
+var (
+	// ErrInvalidInput is returned when input validation fails
+	ErrInvalidInput = errors.New("invalid input")
+	// ErrNilValue is returned when trying to encode/decode nil value
+	ErrNilValue = errors.New("cannot encode/decode nil value")
+	// ErrEmptyData is returned when trying to decode empty data
+	ErrEmptyData = errors.New("cannot decode empty data")
+	// ErrNotProtoMessage is returned when value doesn't implement proto.Message
+	ErrNotProtoMessage = errors.New("value must implement proto.Message")
 )
 
 // ProtobufEncode encodes a protobuf message to bytes (fail-fast).
@@ -12,16 +23,13 @@ import (
 func ProtobufEncode(v interface{}) ([]byte, error) {
 	// Fail-fast: validate input
 	if v == nil {
-		return nil, &core.EventBusError{Code: "INVALID_INPUT", Message: "cannot encode nil value"}
+		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, ErrNilValue)
 	}
 
 	// Fail-fast: must be a proto.Message
 	msg, ok := v.(proto.Message)
 	if !ok {
-		return nil, &core.EventBusError{
-			Code:    "INVALID_INPUT",
-			Message: fmt.Sprintf("value must implement proto.Message, got %T", v),
-		}
+		return nil, fmt.Errorf("%w: %v, got %T", ErrInvalidInput, ErrNotProtoMessage, v)
 	}
 
 	// Encode using protobuf
@@ -38,19 +46,16 @@ func ProtobufEncode(v interface{}) ([]byte, error) {
 func ProtobufDecode(data []byte, v interface{}) error {
 	// Fail-fast: validate inputs
 	if len(data) == 0 {
-		return &core.EventBusError{Code: "INVALID_INPUT", Message: "cannot decode empty data"}
+		return fmt.Errorf("%w: %v", ErrInvalidInput, ErrEmptyData)
 	}
 	if v == nil {
-		return &core.EventBusError{Code: "INVALID_INPUT", Message: "cannot decode into nil value"}
+		return fmt.Errorf("%w: %v", ErrInvalidInput, ErrNilValue)
 	}
 
 	// Fail-fast: must be a pointer to proto.Message
 	msg, ok := v.(proto.Message)
 	if !ok {
-		return &core.EventBusError{
-			Code:    "INVALID_INPUT",
-			Message: fmt.Sprintf("target must implement proto.Message, got %T", v),
-		}
+		return fmt.Errorf("%w: %v, got %T", ErrInvalidInput, ErrNotProtoMessage, v)
 	}
 
 	// Decode using protobuf

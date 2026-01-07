@@ -8,7 +8,9 @@ import (
 
 	"github.com/fluxorio/fluxor/pkg/core/concurrency"
 	"github.com/fluxorio/fluxor/pkg/core/failfast"
+	"github.com/fluxorio/fluxor/pkg/protobuf"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 )
 
 // eventBus implements EventBus
@@ -67,7 +69,7 @@ func (eb *eventBus) Publish(address string, body interface{}) error {
 		return err
 	}
 
-	// Auto-encode to JSON if not already []byte
+	// Auto-encode to protobuf (if proto.Message) or JSON if not already []byte
 	jsonBody, err := eb.encodeBody(body)
 	if err != nil {
 		return fmt.Errorf("encode body failed: %w", err)
@@ -110,7 +112,7 @@ func (eb *eventBus) Send(address string, body interface{}) error {
 		return err
 	}
 
-	// Auto-encode to JSON if not already []byte
+	// Auto-encode to protobuf (if proto.Message) or JSON if not already []byte
 	jsonBody, err := eb.encodeBody(body)
 	if err != nil {
 		return fmt.Errorf("encode body failed: %w", err)
@@ -161,7 +163,7 @@ func (eb *eventBus) Request(address string, body interface{}, timeout time.Durat
 		return nil, err
 	}
 
-	// Auto-encode to JSON if not already []byte
+	// Auto-encode to protobuf (if proto.Message) or JSON if not already []byte
 	jsonBody, err := eb.encodeBody(body)
 	if err != nil {
 		return nil, fmt.Errorf("encode body failed: %w", err)
@@ -419,7 +421,7 @@ func generateReplyAddress() string {
 	return "reply." + uuid.New().String()
 }
 
-// encodeBody encodes body to JSON if needed - fail-fast
+// encodeBody encodes body to protobuf (if proto.Message) or JSON - fail-fast
 func (eb *eventBus) encodeBody(body interface{}) (interface{}, error) {
 	// Fail-fast: validate body
 	if err := ValidateBody(body); err != nil {
@@ -431,6 +433,15 @@ func (eb *eventBus) encodeBody(body interface{}) (interface{}, error) {
 		return data, nil
 	}
 
-	// Encode to JSON - errors are propagated immediately
+	// Auto-detect: if body is proto.Message, encode as protobuf
+	if _, ok := body.(proto.Message); ok {
+		data, err := protobuf.ProtobufEncode(body)
+		if err != nil {
+			return nil, fmt.Errorf("protobuf encode failed: %w", err)
+		}
+		return data, nil
+	}
+
+	// Otherwise, encode to JSON - errors are propagated immediately
 	return JSONEncode(body)
 }
