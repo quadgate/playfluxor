@@ -303,33 +303,58 @@ jobs:
     - name: Test all-in-one example
       working-directory: examples/fluxor-project/all-in-one
       run: |
-        go build -o /tmp/all-in-one main.go
+        echo "Building all-in-one example..."
+        # Ensure we're in the right directory with go.mod
+        pwd
+        ls -la
+        
+        # Download dependencies and update go.sum
+        go mod download
+        go mod tidy
+        
+        # Build the example
+        go build -v -o /tmp/all-in-one main.go
         if [ $? -eq 0 ]; then
-          echo "✓ all-in-one example builds successfully"
+          echo "✓ Build successful"
+          ls -lh /tmp/all-in-one
         else
-          echo "✗ all-in-one example build failed"
+          echo "✗ Build failed"
           exit 1
         fi
 
     - name: Test api-gateway example
       working-directory: examples/fluxor-project/api-gateway
       run: |
-        go build -o /tmp/api-gateway ./verticles/*.go 2>&1 || go build -o /tmp/api-gateway .
+        echo "Building api-gateway example..."
+        # Download dependencies and update go.sum
+        go mod download
+        go mod tidy
+        
+        # Build the example
+        go build -v -o /tmp/api-gateway main.go 2>&1 || go build -v -o /tmp/api-gateway ./verticles/*.go 2>&1 || go build -v -o /tmp/api-gateway .
         if [ $? -eq 0 ]; then
-          echo "✓ api-gateway example builds successfully"
+          echo "✓ Build successful"
+          ls -lh /tmp/api-gateway
         else
-          echo "✗ api-gateway example build failed"
+          echo "✗ Build failed"
           exit 1
         fi
 
     - name: Test payment-service example
       working-directory: examples/fluxor-project/payment-service
       run: |
-        go build -o /tmp/payment-service ./verticles/*.go 2>&1 || go build -o /tmp/payment-service .
+        echo "Building payment-service example..."
+        # Download dependencies and update go.sum
+        go mod download
+        go mod tidy
+        
+        # Build the example
+        go build -v -o /tmp/payment-service ./verticles/*.go 2>&1 || go build -v -o /tmp/payment-service .
         if [ $? -eq 0 ]; then
-          echo "✓ payment-service example builds successfully"
+          echo "✓ Build successful"
+          ls -lh /tmp/payment-service
         else
-          echo "✗ payment-service example build failed"
+          echo "✗ Build failed"
           exit 1
         fi
 
