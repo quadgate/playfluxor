@@ -17,7 +17,9 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/fluxorio/fluxor/pkg/core"
 	"github.com/fluxorio/fluxor/pkg/entrypoint"
@@ -117,8 +119,30 @@ func (v *HTTPServerVerticle) Start(ctx core.FluxorContext) error {
 			path = "/index.html"
 		}
 
-		filePath := filepath.Join(v.staticDir, path)
-		http.ServeFile(w, r, filePath)
+		// Normalize and validate the requested path to prevent directory traversal
+		absStaticDir, err := filepath.Abs(v.staticDir)
+		if err != nil {
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
+		}
+
+		absPath, err := filepath.Abs(filepath.Join(absStaticDir, path))
+		if err != nil {
+			http.Error(w, "Invalid path", http.StatusBadRequest)
+			return
+		}
+
+		safePrefix := absStaticDir
+		if !strings.HasSuffix(safePrefix, string(os.PathSeparator)) {
+			safePrefix += string(os.PathSeparator)
+		}
+
+		if !strings.HasPrefix(absPath, safePrefix) {
+			http.Error(w, "Invalid path", http.StatusBadRequest)
+			return
+		}
+
+		http.ServeFile(w, r, absPath)
 	})
 
 	v.server = &http.Server{
