@@ -174,7 +174,8 @@ Cleanup Interval: %v
 		return nil
 	}
 
-	return os.WriteFile(outputFile, []byte(output), 0644)
+	// Use restrictive permissions (0600) to prevent unauthorized access
+	return os.WriteFile(outputFile, []byte(output), 0600)
 }
 
 // PurgeCacheByAge removes files older than specified age

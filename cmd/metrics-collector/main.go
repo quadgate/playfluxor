@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -97,6 +99,11 @@ func collectMetrics(endpoint, format, outputFile string) error {
 	// Output metrics
 	var output *os.File = os.Stdout
 	if outputFile != "" {
+		// Validate output file path to prevent directory traversal attacks
+		if err := validateOutputPath(outputFile); err != nil {
+			return fmt.Errorf("invalid output file path: %w", err)
+		}
+
 		var err error
 		output, err = os.Create(outputFile)
 		if err != nil {
@@ -111,6 +118,35 @@ func collectMetrics(endpoint, format, outputFile string) error {
 
 	if outputFile != "" {
 		fmt.Fprintf(os.Stderr, "Metrics saved to %s\n", outputFile)
+	}
+
+	return nil
+}
+
+// validateOutputPath validates the output file path to prevent directory traversal attacks.
+func validateOutputPath(path string) error {
+	if path == "" {
+		return fmt.Errorf("path cannot be empty")
+	}
+
+	// Check for directory traversal sequences in the original path
+	if strings.Contains(path, "..") {
+		return fmt.Errorf("path contains directory traversal sequence")
+	}
+
+	// Resolve absolute path to normalize it
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("invalid path: %w", err)
+	}
+
+	// Clean the path to resolve any remaining ".." or "." components
+	cleanPath := filepath.Clean(absPath)
+
+	// After cleaning, if the path still contains "..", it indicates
+	// an attempt to traverse outside the filesystem root
+	if strings.Contains(cleanPath, "..") {
+		return fmt.Errorf("path contains directory traversal sequence")
 	}
 
 	return nil

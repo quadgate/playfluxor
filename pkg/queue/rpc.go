@@ -386,6 +386,10 @@ func (s *RPCServer) Close() error {
 // generateCorrelationID generates a unique correlation ID
 func generateCorrelationID() string {
 	b := make([]byte, 16)
-	rand.Read(b)
+	if _, err := rand.Read(b); err != nil {
+		// This should never happen in practice, but if crypto/rand fails,
+		// we cannot safely generate a correlation ID. Panic to fail fast.
+		panic(fmt.Sprintf("failed to generate correlation ID: %v", err))
+	}
 	return hex.EncodeToString(b)
 }
