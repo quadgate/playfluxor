@@ -75,7 +75,10 @@ func NewRPCClient(conn *Connection, cache cache.Cache, replyQueue string, timeou
 	// Create consumer for replies
 	consumer, err := NewConsumer(conn)
 	if err != nil {
-		publisher.Close()
+		// Clean up publisher on error
+		if closeErr := publisher.Close(); closeErr != nil {
+			return nil, fmt.Errorf("failed to create consumer: %w (also failed to close publisher: %v)", err, closeErr)
+		}
 		return nil, fmt.Errorf("failed to create consumer: %w", err)
 	}
 
@@ -93,8 +96,17 @@ func NewRPCClient(conn *Connection, cache cache.Cache, replyQueue string, timeou
 	// Start consuming replies with default handler
 	ctx := context.Background()
 	if err := consumer.Consume(ctx, replyQueue, client.handleReply); err != nil {
-		publisher.Close()
-		consumer.Close()
+		// Clean up resources on error
+		var closeErrs []error
+		if closeErr := publisher.Close(); closeErr != nil {
+			closeErrs = append(closeErrs, fmt.Errorf("failed to close publisher: %w", closeErr))
+		}
+		if closeErr := consumer.Close(); closeErr != nil {
+			closeErrs = append(closeErrs, fmt.Errorf("failed to close consumer: %w", closeErr))
+		}
+		if len(closeErrs) > 0 {
+			return nil, fmt.Errorf("failed to start consuming replies: %w (cleanup errors: %v)", err, closeErrs)
+		}
 		return nil, fmt.Errorf("failed to start consuming replies: %w", err)
 	}
 
@@ -261,7 +273,10 @@ func NewRPCServer(conn *Connection, cache cache.Cache, requestQueue string) (*RP
 	// Create publisher for reuse (more efficient than creating new one per reply)
 	publisher, err := NewPublisher(conn)
 	if err != nil {
-		consumer.Close()
+		// Clean up consumer on error
+		if closeErr := consumer.Close(); closeErr != nil {
+			return nil, fmt.Errorf("failed to create publisher: %w (also failed to close consumer: %v)", err, closeErr)
+		}
 		return nil, fmt.Errorf("failed to create publisher: %w", err)
 	}
 

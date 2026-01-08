@@ -321,6 +321,12 @@ func loadEnvLocal() error {
 
 	// Look for .env.local in project root
 	envPath := filepath.Join(rootDir, ".env.local")
+	
+	// Validate path to prevent directory traversal attacks
+	if err := validateEnvPath(envPath, rootDir); err != nil {
+		return fmt.Errorf("invalid .env.local path: %w", err)
+	}
+	
 	envFile, err := os.Open(envPath)
 	if err != nil {
 		return fmt.Errorf(".env.local file not found at %s: %w", envPath, err)
@@ -359,5 +365,35 @@ func loadEnvLocal() error {
 		return fmt.Errorf("error reading .env.local: %w", err)
 	}
 
+	return nil
+}
+
+// validateEnvPath validates the .env.local file path to prevent directory traversal attacks.
+func validateEnvPath(envPath, rootDir string) error {
+	// Resolve absolute paths to normalize them
+	absEnvPath, err := filepath.Abs(envPath)
+	if err != nil {
+		return fmt.Errorf("invalid path: %w", err)
+	}
+	
+	absRootDir, err := filepath.Abs(rootDir)
+	if err != nil {
+		return fmt.Errorf("invalid root directory: %w", err)
+	}
+	
+	// Clean paths
+	cleanEnvPath := filepath.Clean(absEnvPath)
+	cleanRootDir := filepath.Clean(absRootDir)
+	
+	// Check for directory traversal sequences
+	if strings.Contains(cleanEnvPath, "..") {
+		return fmt.Errorf("path contains directory traversal sequence")
+	}
+	
+	// Ensure the env file path is within the root directory
+	if !strings.HasPrefix(cleanEnvPath, cleanRootDir) {
+		return fmt.Errorf("env file path is outside project root directory")
+	}
+	
 	return nil
 }

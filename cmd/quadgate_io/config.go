@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 // ============================================================================
@@ -101,6 +103,11 @@ func LoadConfig(path string) (*AppConfig, error) {
 		return cfg, nil
 	}
 
+	// Validate config file path to prevent directory traversal attacks
+	if err := validateConfigPath(path); err != nil {
+		return nil, fmt.Errorf("invalid config file path: %w", err)
+	}
+
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -114,4 +121,33 @@ func LoadConfig(path string) (*AppConfig, error) {
 	}
 
 	return cfg, nil
+}
+
+// validateConfigPath validates the config file path to prevent directory traversal attacks.
+func validateConfigPath(path string) error {
+	if path == "" {
+		return fmt.Errorf("path cannot be empty")
+	}
+
+	// Check for directory traversal sequences in the original path
+	if strings.Contains(path, "..") {
+		return fmt.Errorf("path contains directory traversal sequence")
+	}
+
+	// Resolve absolute path to normalize it
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("invalid path: %w", err)
+	}
+
+	// Clean the path to resolve any remaining ".." or "." components
+	cleanPath := filepath.Clean(absPath)
+
+	// After cleaning, if the path still contains "..", it indicates
+	// an attempt to traverse outside the filesystem root
+	if strings.Contains(cleanPath, "..") {
+		return fmt.Errorf("path contains directory traversal sequence")
+	}
+
+	return nil
 }

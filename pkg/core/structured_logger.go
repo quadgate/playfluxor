@@ -281,7 +281,8 @@ func NewFileAppendLogger(cfg FileLoggerConfig) (*FileAppendLogger, error) {
 	}
 
 	// Open file in append mode, create if not exists
-	f, err := os.OpenFile(cfg.FilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	// Use restrictive permissions (0600) to prevent unauthorized access to log files
+	f, err := os.OpenFile(cfg.FilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open log file %s: %w", cfg.FilePath, err)
 	}

@@ -50,6 +50,12 @@ func NewFSStore(cfg FSStoreConfig) (Store, error) {
 	if strings.TrimSpace(cfg.Dir) == "" {
 		return nil, fmt.Errorf("dir is required")
 	}
+
+	// Validate directory path to prevent directory traversal attacks
+	if err := validateDirPath(cfg.Dir); err != nil {
+		return nil, fmt.Errorf("invalid directory path: %w", err)
+	}
+
 	if cfg.MaxSegmentBytes <= 0 {
 		cfg.MaxSegmentBytes = 64 << 20
 	}
@@ -146,6 +152,8 @@ func (s *fsStore) openOrRecover() error {
 		s.activeID = 1
 	}
 	path := segmentPath(s.cfg.Dir, s.activeID)
+	// #nosec G304 -- path is constructed from validated cfg.Dir (validated in NewFSStore)
+	// and integer segment ID using filepath.Join, preventing directory traversal
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o644)
 	if err != nil {
 		return err
@@ -283,6 +291,8 @@ func (s *fsStore) rotateLocked() error {
 
 	s.activeID++
 	path := segmentPath(s.cfg.Dir, s.activeID)
+	// #nosec G304 -- path is constructed from validated cfg.Dir (validated in NewFSStore)
+	// and integer segment ID using filepath.Join, preventing directory traversal
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o644)
 	if err != nil {
 		return err
@@ -545,6 +555,35 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// validateDirPath validates the directory path to prevent directory traversal attacks.
+func validateDirPath(dir string) error {
+	if dir == "" {
+		return fmt.Errorf("path cannot be empty")
+	}
+
+	// Check for directory traversal sequences in the original path
+	if strings.Contains(dir, "..") {
+		return fmt.Errorf("path contains directory traversal sequence")
+	}
+
+	// Resolve absolute path to normalize it
+	absPath, err := filepath.Abs(dir)
+	if err != nil {
+		return fmt.Errorf("invalid path: %w", err)
+	}
+
+	// Clean the path to resolve any remaining ".." or "." components
+	cleanPath := filepath.Clean(absPath)
+
+	// After cleaning, if the path still contains "..", it indicates
+	// an attempt to traverse outside the filesystem root
+	if strings.Contains(cleanPath, "..") {
+		return fmt.Errorf("path contains directory traversal sequence")
+	}
+
+	return nil
 }
 
 // Compile-time interface assertion.

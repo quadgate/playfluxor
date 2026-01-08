@@ -190,7 +190,8 @@ func createNewWorkflow(workflowName string) error {
 	}
 
 	// Write to file
-	if err := os.WriteFile(filename, data, 0644); err != nil {
+	// Use restrictive permissions (0600) to prevent unauthorized access to workflow files
+	if err := os.WriteFile(filename, data, 0600); err != nil {
 		return fmt.Errorf("failed to write workflow file: %w", err)
 	}
 
@@ -312,7 +313,8 @@ func createConfigJson(appName string) error {
   "http_addr": ":8080"
 }
 `
-	return os.WriteFile(filepath.Join(appName, "config.json"), []byte(content), 0644)
+	// Use restrictive permissions (0600) to prevent unauthorized access to config files
+	return os.WriteFile(filepath.Join(appName, "config.json"), []byte(content), 0600)
 }
 
 func createGoMod(appName string) error {
