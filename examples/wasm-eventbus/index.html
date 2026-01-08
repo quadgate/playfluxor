@@ -344,12 +344,17 @@
             const messagesEl = document.getElementById("messages");
             const messageEl = document.createElement("div");
             messageEl.className = "message " + type;
-            
+
             const timestamp = new Date().toLocaleTimeString();
-            messageEl.innerHTML = `
-                <div class="timestamp">[${timestamp}]</div>
-                <div>${message}</div>
-            `;
+            const timestampEl = document.createElement("div");
+            timestampEl.className = "timestamp";
+            timestampEl.textContent = `[${timestamp}]`;
+
+            const messageTextEl = document.createElement("div");
+            messageTextEl.textContent = message;
+
+            messageEl.appendChild(timestampEl);
+            messageEl.appendChild(messageTextEl);
             
             messagesEl.insertBefore(messageEl, messagesEl.firstChild);
         }
