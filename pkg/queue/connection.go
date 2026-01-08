@@ -60,6 +60,11 @@ func NewConnection(config Config) (*Connection, error) {
 	}
 
 	if config.ChannelMax > 0 {
+		// Safe conversion: ensure value fits in uint16 (max 65535)
+		const maxUint16 = 65535
+		if config.ChannelMax > maxUint16 {
+			return nil, fmt.Errorf("fail-fast: ChannelMax (%d) exceeds maximum value (%d)", config.ChannelMax, maxUint16)
+		}
 		amqpConfig.ChannelMax = uint16(config.ChannelMax)
 	}
 	if config.FrameSize > 0 {
@@ -70,6 +75,12 @@ func NewConnection(config Config) (*Connection, error) {
 	logger := core.NewDefaultLogger()
 	var tlsConfig *tls.Config
 	if config.TLS != nil && config.TLS.Enabled {
+		// Warn if certificate verification is disabled (security risk)
+		if config.TLS.InsecureSkipVerify {
+			logger.Warn("TLS InsecureSkipVerify is enabled - certificate verification is disabled. This is insecure and should only be used for development/testing.")
+		}
+		// #nosec G402 -- InsecureSkipVerify is a documented configuration option
+		// for development/testing with self-signed certificates. A warning is logged when enabled.
 		tlsConfig = &tls.Config{
 			InsecureSkipVerify: config.TLS.InsecureSkipVerify,
 		}

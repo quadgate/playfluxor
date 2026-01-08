@@ -102,8 +102,9 @@ func NewServer(gocmd core.GoCMD, config *ServerConfig) *WebSocketServer {
 
 	mux := http.NewServeMux()
 	server := &http.Server{
-		Addr:    config.Addr,
-		Handler: mux,
+		Addr:              config.Addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second, // Mitigate Slowloris attacks
 	}
 
 	// Setup worker pool and mailbox

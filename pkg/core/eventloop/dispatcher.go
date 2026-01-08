@@ -86,7 +86,23 @@ func (d *Dispatcher) Dispatch(ctx context.Context, event *Event) error {
 	// Fallback to round-robin if no key or invalid index
 	if loop == nil {
 		d.mu.Lock()
-		idx := int(d.roundRobinCounter % uint64(d.numLoops))
+		// Safe conversion: modulo result is in [0, numLoops-1], which fits in int
+		// Ensure numLoops is positive to avoid issues
+		if d.numLoops <= 0 {
+			d.mu.Unlock()
+			return &EventLoopError{Code: "NO_LOOPS", Message: "no event loops available"}
+		}
+		modResult := d.roundRobinCounter % uint64(d.numLoops)
+		// Convert to int safely - modResult is always < numLoops, so it fits in int
+		// On 32-bit systems, clamp to int32 max to prevent overflow
+		const maxInt32 = 1<<31 - 1
+		var idx int
+		if modResult > uint64(maxInt32) {
+			// Clamp to maxInt32 to prevent overflow on 32-bit systems
+			idx = maxInt32 % d.numLoops
+		} else {
+			idx = int(modResult)
+		}
 		d.roundRobinCounter++
 		if idx < len(d.loops) {
 			loop = d.loops[idx]

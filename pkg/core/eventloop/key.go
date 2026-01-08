@@ -50,7 +50,20 @@ func RouteKey(key string, numLoops int) int {
 		return 0 // Fallback to first loop if no key
 	}
 	hash := HashKey(key)
-	return int(hash % uint32(numLoops))
+	// Safe conversion: Perform modulo on uint32, then convert to int
+	// The result of hash % uint32(numLoops) is guaranteed to be in [0, numLoops-1]
+	// which will always fit in int since numLoops is already an int
+	modResult := hash % uint32(numLoops)
+	// Convert to int safely - modResult is always < numLoops, so it fits in int
+	// On 32-bit systems, clamp to int32 max to prevent overflow
+	const maxInt32 = 1<<31 - 1
+	if modResult > uint32(maxInt32) {
+		// Clamp to maxInt32 to prevent overflow on 32-bit systems
+		// This is safe because modResult < numLoops, and if numLoops > maxInt32,
+		// we'd have other issues anyway
+		return maxInt32 % numLoops
+	}
+	return int(modResult)
 }
 
 // ExtractRouteKey extracts routing key from event using extractor
