@@ -108,6 +108,7 @@ func LoadConfig(path string) (*AppConfig, error) {
 		return nil, fmt.Errorf("invalid config file path: %w", err)
 	}
 
+	// #nosec G304 -- path is validated by validateConfigPath() to prevent directory traversal attacks
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
