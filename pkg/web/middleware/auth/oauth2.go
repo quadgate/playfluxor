@@ -10,11 +10,21 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/web"
+	"github.com/fluxorio/fluxor/pkg/web/middleware/auth/authn"
+	"github.com/fluxorio/fluxor/pkg/web/middleware/auth/authn/oidc"
 )
 
 // OAuth2Config configures OAuth2/OIDC authentication
 type OAuth2Config struct {
-	// IntrospectionURL is the OAuth2 token introspection endpoint
+	// Authenticator is the authn authenticator to use (preferred)
+	// If set, this will be used instead of introspection
+	Authenticator authn.Authenticator
+
+	// Provider is the OIDC provider to use (alternative to Authenticator)
+	// If set, an authenticator will be created automatically
+	Provider *oidc.Provider
+
+	// IntrospectionURL is the OAuth2 token introspection endpoint (deprecated: use Provider)
 	IntrospectionURL string
 
 	// ClientID is the OAuth2 client ID
@@ -31,6 +41,10 @@ type OAuth2Config struct {
 
 	// ClaimsKey is the key to store claims in request context
 	ClaimsKey string
+
+	// PrincipalKey is the key to store Principal in request context (default: ClaimsKey + "_principal")
+	// If empty and using Authenticator/Provider, defaults to ClaimsKey + "_principal"
+	PrincipalKey string
 
 	// SkipPaths is a list of paths to skip authentication
 	SkipPaths []string
@@ -58,16 +72,65 @@ func DefaultOAuth2Config(introspectionURL, clientID, clientSecret string) OAuth2
 	}
 }
 
+// OAuth2WithProvider creates an OAuth2 config using an OIDC provider
+func OAuth2WithProvider(provider *oidc.Provider) OAuth2Config {
+	return OAuth2Config{
+		Provider:    provider,
+		TokenLookup: "header:Authorization",
+		AuthScheme:  "Bearer",
+		ClaimsKey:   "user",
+		SkipPaths:   []string{},
+		HTTPClient: &http.Client{
+			Timeout: 5 * time.Second,
+		},
+	}
+}
+
+// OAuth2WithAuthenticator creates an OAuth2 config using an authenticator
+func OAuth2WithAuthenticator(authenticator authn.Authenticator) OAuth2Config {
+	return OAuth2Config{
+		Authenticator: authenticator,
+		TokenLookup:   "header:Authorization",
+		AuthScheme:    "Bearer",
+		ClaimsKey:     "user",
+		SkipPaths:     []string{},
+		HTTPClient: &http.Client{
+			Timeout: 5 * time.Second,
+		},
+	}
+}
+
 // OAuth2 middleware validates OAuth2 tokens via introspection
 func OAuth2(config OAuth2Config) web.FastMiddleware {
-	if config.IntrospectionURL == "" {
-		panic("OAuth2: IntrospectionURL must be provided")
+	// Determine which authenticator to use
+	var authenticator authn.Authenticator
+	if config.Authenticator != nil {
+		authenticator = config.Authenticator
+	} else if config.Provider != nil {
+		authenticator = oidc.NewAuthenticator(config.Provider)
+	} else {
+		// Use legacy introspection
+		if config.IntrospectionURL == "" {
+			panic("OAuth2: IntrospectionURL, Provider, or Authenticator must be provided")
+		}
+		if config.ClientID == "" {
+			panic("OAuth2: ClientID must be provided")
+		}
+		if config.ClientSecret == "" {
+			panic("OAuth2: ClientSecret must be provided")
+		}
 	}
-	if config.ClientID == "" {
-		panic("OAuth2: ClientID must be provided")
+
+	// Default claims key
+	claimsKey := config.ClaimsKey
+	if claimsKey == "" {
+		claimsKey = "user"
 	}
-	if config.ClientSecret == "" {
-		panic("OAuth2: ClientSecret must be provided")
+
+	// Default principal key
+	principalKey := config.PrincipalKey
+	if principalKey == "" && authenticator != nil {
+		principalKey = claimsKey + "_principal"
 	}
 
 	// Default token lookup
@@ -149,20 +212,38 @@ func OAuth2(config OAuth2Config) web.FastMiddleware {
 				return onError(ctx, fmt.Errorf("unsupported token lookup source: %s", lookupSource))
 			}
 
-			// Introspect token
-			claims, err := introspectToken(httpClient, config.IntrospectionURL, config.ClientID, config.ClientSecret, tokenString)
-			if err != nil {
-				return onError(ctx, fmt.Errorf("token introspection failed: %w", err))
-			}
+			// Authenticate using the configured method
+			if authenticator != nil {
+				// Use new authn package
+				principal, err := authenticator.Authenticate(ctx.Context(), tokenString)
+				if err != nil {
+					return onError(ctx, fmt.Errorf("authentication failed: %w", err))
+				}
 
-			// Check if token is active
-			active, ok := claims["active"].(bool)
-			if !ok || !active {
-				return onError(ctx, fmt.Errorf("token is not active"))
-			}
+				// Store principal
+				if principalKey != "" {
+					ctx.Set(principalKey, principal)
+				}
 
-			// Store claims in context
-			ctx.Set(config.ClaimsKey, claims)
+				// Convert principal to claims for backward compatibility
+				claims := principalToClaims(principal)
+				ctx.Set(claimsKey, claims)
+			} else {
+				// Use legacy introspection
+				claims, err := introspectToken(httpClient, config.IntrospectionURL, config.ClientID, config.ClientSecret, tokenString)
+				if err != nil {
+					return onError(ctx, fmt.Errorf("token introspection failed: %w", err))
+				}
+
+				// Check if token is active
+				active, ok := claims["active"].(bool)
+				if !ok || !active {
+					return onError(ctx, fmt.Errorf("token is not active"))
+				}
+
+				// Store claims in context
+				ctx.Set(claimsKey, claims)
+			}
 
 			return next(ctx)
 		}

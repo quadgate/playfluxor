@@ -5,11 +5,22 @@ import (
 	"strings"
 
 	"github.com/fluxorio/fluxor/pkg/web"
+	"github.com/fluxorio/fluxor/pkg/web/middleware/auth/authn"
+	"github.com/fluxorio/fluxor/pkg/web/middleware/auth/authn/apikey"
 )
 
 // APIKeyConfig configures API key authentication
 type APIKeyConfig struct {
-	// ValidateKey validates an API key
+	// Authenticator is the authn authenticator to use (preferred)
+	// If set, this will be used instead of ValidateKey
+	Authenticator authn.Authenticator
+
+	// Manager is the API key manager to use (alternative to Authenticator)
+	// If set, an authenticator will be created automatically
+	Manager *apikey.Manager
+
+	// ValidateKey validates an API key (deprecated: use Authenticator or Manager)
+	// This is kept for backward compatibility
 	ValidateKey func(key string) (map[string]interface{}, error)
 
 	// KeyLookup is the key lookup pattern (default: "header:X-API-Key")
@@ -18,6 +29,10 @@ type APIKeyConfig struct {
 
 	// ClaimsKey is the key to store claims in request context
 	ClaimsKey string
+
+	// PrincipalKey is the key to store Principal in request context (default: ClaimsKey + "_principal")
+	// If empty and using Authenticator/Manager, defaults to ClaimsKey + "_principal"
+	PrincipalKey string
 
 	// SkipPaths is a list of paths to skip authentication
 	SkipPaths []string
@@ -36,10 +51,48 @@ func DefaultAPIKeyConfig(validateKey func(string) (map[string]interface{}, error
 	}
 }
 
+// APIKeyWithManager creates an API key config using a key manager
+func APIKeyWithManager(manager *apikey.Manager) APIKeyConfig {
+	return APIKeyConfig{
+		Manager:    manager,
+		KeyLookup:  "header:X-API-Key",
+		ClaimsKey:  "user",
+		SkipPaths:  []string{},
+	}
+}
+
+// APIKeyWithAuthenticator creates an API key config using an authenticator
+func APIKeyWithAuthenticator(authenticator authn.Authenticator) APIKeyConfig {
+	return APIKeyConfig{
+		Authenticator: authenticator,
+		KeyLookup:     "header:X-API-Key",
+		ClaimsKey:     "user",
+		SkipPaths:     []string{},
+	}
+}
+
 // APIKey middleware validates API keys
 func APIKey(config APIKeyConfig) web.FastMiddleware {
-	if config.ValidateKey == nil {
-		panic("APIKey: ValidateKey function must be provided")
+	// Determine which authenticator to use
+	var authenticator authn.Authenticator
+	if config.Authenticator != nil {
+		authenticator = config.Authenticator
+	} else if config.Manager != nil {
+		authenticator = apikey.NewAuthenticator(config.Manager)
+	} else if config.ValidateKey == nil {
+		panic("APIKey: ValidateKey function, Authenticator, or Manager must be provided")
+	}
+
+	// Default claims key
+	claimsKey := config.ClaimsKey
+	if claimsKey == "" {
+		claimsKey = "user"
+	}
+
+	// Default principal key
+	principalKey := config.PrincipalKey
+	if principalKey == "" && authenticator != nil {
+		principalKey = claimsKey + "_principal"
 	}
 
 	// Default key lookup
@@ -102,14 +155,32 @@ func APIKey(config APIKeyConfig) web.FastMiddleware {
 				return onError(ctx, fmt.Errorf("unsupported key lookup source: %s", lookupSource))
 			}
 
-			// Validate API key
-			claims, err := config.ValidateKey(apiKey)
-			if err != nil {
-				return onError(ctx, fmt.Errorf("invalid API key: %w", err))
-			}
+			// Authenticate using the configured method
+			if authenticator != nil {
+				// Use new authn package
+				principal, err := authenticator.Authenticate(ctx.Context(), apiKey)
+				if err != nil {
+					return onError(ctx, fmt.Errorf("authentication failed: %w", err))
+				}
 
-			// Store claims in context
-			ctx.Set(config.ClaimsKey, claims)
+				// Store principal
+				if principalKey != "" {
+					ctx.Set(principalKey, principal)
+				}
+
+				// Convert principal to claims for backward compatibility
+				claims := principalToClaims(principal)
+				ctx.Set(claimsKey, claims)
+			} else {
+				// Use legacy ValidateKey function
+				claims, err := config.ValidateKey(apiKey)
+				if err != nil {
+					return onError(ctx, fmt.Errorf("invalid API key: %w", err))
+				}
+
+				// Store claims in context
+				ctx.Set(claimsKey, claims)
+			}
 
 			return next(ctx)
 		}
@@ -125,4 +196,30 @@ func SimpleAPIKeyValidator(validKeys map[string]map[string]interface{}) func(str
 		}
 		return claims, nil
 	}
+}
+
+// principalToClaims converts a Principal to a claims map for backward compatibility
+func principalToClaims(p *authn.Principal) map[string]interface{} {
+	claims := make(map[string]interface{})
+	claims["id"] = p.ID
+	claims["type"] = p.Type
+
+	// Copy all attributes
+	for k, v := range p.Attributes {
+		claims[k] = v
+	}
+
+	// Add standard fields
+	if p.ExpiresAt != nil {
+		claims["exp"] = p.ExpiresAt.Unix()
+	}
+	claims["authenticated_at"] = p.AuthenticatedAt.Unix()
+
+	return claims
+}
+
+// GetPrincipal extracts a Principal from request context
+func GetPrincipal(ctx *web.FastRequestContext, key string) (*authn.Principal, bool) {
+	p, ok := ctx.Get(key).(*authn.Principal)
+	return p, ok
 }
