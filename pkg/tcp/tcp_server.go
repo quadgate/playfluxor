@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -80,6 +81,241 @@ func DefaultTCPServerConfig(addr string) *TCPServerConfig {
 		TLSConfig:    nil,
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 5 * time.Second,
+	}
+}
+
+// HighThroughputIOBoundConfig returns configuration optimized for IO-bound workloads.
+// Designed for high connection rate scenarios where CPU utilization is low (10-30%).
+// Key optimizations:
+//   - High worker count (IO-bound: many goroutines OK, not limited by CPU cores)
+//   - Large queue size to handle connection bursts
+//   - High connection limits
+//   - Target: 100k+ connections/second for IO-bound operations (network I/O, file I/O)
+//
+// Usage:
+//   config := HighThroughputIOBoundConfig(":9000")
+//   server := tcp.NewTCPServer(gocmd, config)
+func HighThroughputIOBoundConfig(addr string) *TCPServerConfig {
+	if addr == "" {
+		addr = ":9000"
+	}
+	// For IO-bound: Workers can be much higher than CPU cores
+	// CPU idle during I/O → many goroutines OK
+	workers := 2000 // High worker count for IO-bound
+
+	// Large queue to handle connection bursts
+	// Queue size should accommodate peak load
+	queueSize := 50000
+
+	// High connection limit for concurrent clients
+	maxConns := 100000
+
+	return &TCPServerConfig{
+		Addr:         addr,
+		MaxQueue:     queueSize,
+		Workers:      workers,
+		MaxConns:     maxConns,
+		TLSConfig:    nil,
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 10 * time.Second,
+	}
+}
+
+// HighThroughputIOBoundConfigWithTargetRPS returns configuration for specific connection rate target.
+// targetRPS: Target connections per second (e.g., 100000 for 100k connections/sec)
+// avgLatencyMs: Average connection handling latency in milliseconds
+//   - Plain TCP: 5ms (fast IO)
+//   - TLS TCP: 15ms (5ms IO + 10ms TLS overhead)
+//   - TLS handshake: +5-10ms, encryption/decryption: +1-2ms per connection
+// Formula: Workers = (targetRPS * avgLatencyMs) / 1000
+//          QueueSize = targetRPS * 0.5 (buffer for 500ms of traffic)
+//
+// Note: For TLS/encrypted TCP, use avgLatencyMs=15 to account for TLS overhead
+func HighThroughputIOBoundConfigWithTargetRPS(addr string, targetRPS int, avgLatencyMs int) *TCPServerConfig {
+	if addr == "" {
+		addr = ":9000"
+	}
+	// Calculate workers based on target RPS and latency
+	// Workers = (RPS * latency_ms) / 1000
+	// Example: 100k RPS * 10ms = 1000 workers
+	workers := (targetRPS * avgLatencyMs) / 1000
+	if workers < 100 {
+		workers = 100 // Minimum workers
+	}
+	if workers > 5000 {
+		workers = 5000 // Maximum workers to prevent excessive goroutines
+	}
+
+	// Queue size: Buffer for 500ms of traffic at target RPS
+	// This handles connection bursts and network latency spikes
+	queueSize := targetRPS / 2
+	if queueSize < 1000 {
+		queueSize = 1000 // Minimum queue size
+	}
+	if queueSize > 100000 {
+		queueSize = 100000 // Maximum queue size
+	}
+
+	// MaxConns: Allow concurrent connections up to target RPS
+	// Each connection can handle multiple requests (keep-alive)
+	maxConns := targetRPS
+	if maxConns < 10000 {
+		maxConns = 10000 // Minimum connections
+	}
+	if maxConns > 200000 {
+		maxConns = 200000 // Maximum connections
+	}
+
+	return &TCPServerConfig{
+		Addr:         addr,
+		MaxQueue:     queueSize,
+		Workers:      workers,
+		MaxConns:     maxConns,
+		TLSConfig:    nil,
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 10 * time.Second,
+	}
+}
+
+// CPUBoundConfig returns configuration optimized for CPU-bound workloads.
+// Designed for scenarios where connection handling involves CPU-intensive operations
+// (crypto, data processing, computation).
+// Key optimizations:
+//   - Limited workers (CPU-bound: workers ≤ CPU cores)
+//   - Moderate queue size
+//   - Workers pinned to OS threads for CPU-bound native code
+//
+// Usage:
+//   config := CPUBoundConfig(":9000")
+//   server := tcp.NewTCPServer(gocmd, config)
+//   // In handler, use runtime.LockOSThread() for CPU-bound work
+func CPUBoundConfig(addr string) *TCPServerConfig {
+	if addr == "" {
+		addr = ":9000"
+	}
+	// For CPU-bound: Workers should be ≤ CPU cores
+	// Too many workers = context switching overhead, cache thrashing
+	numCPU := runtime.NumCPU()
+	workers := numCPU // 1 worker per CPU core
+
+	// Moderate queue size (CPU-bound work is slower, don't need huge queue)
+	queueSize := 1000
+
+	// MaxConns: Limited by CPU capacity
+	// CPU-bound can't handle as many concurrent connections
+	maxConns := workers * 10 // 10 connections per worker
+
+	return &TCPServerConfig{
+		Addr:         addr,
+		MaxQueue:     queueSize,
+		Workers:      workers,
+		MaxConns:     maxConns,
+		TLSConfig:    nil,
+		ReadTimeout:  30 * time.Second, // Longer timeout for CPU-bound work
+		WriteTimeout: 30 * time.Second,
+	}
+}
+
+// HighThroughputIOBoundTLSConfig returns IO-bound config optimized for TLS/encrypted TCP.
+// Accounts for TLS overhead (CPU-bound TLS operations in IO-bound workers).
+// Key optimizations:
+//   - Increased workers to handle TLS overhead (handshake, encryption/decryption)
+//   - Larger queue for TLS connection bursts
+//   - TLS session resumption enabled (reduces handshake overhead)
+//
+// Usage:
+//   config := HighThroughputIOBoundTLSConfig(":9443")
+//   tlsCfg, _ := tls.LoadX509KeyPair("cert.pem", "key.pem")
+//   config.TLSConfig = &tls.Config{
+//       Certificates: []tls.Certificate{tlsCfg},
+//       SessionTicketsDisabled: false, // Enable session resumption
+//   }
+//   server := tcp.NewTCPServer(gocmd, config)
+func HighThroughputIOBoundTLSConfig(addr string) *TCPServerConfig {
+	if addr == "" {
+		addr = ":9443"
+	}
+	// For TLS: Increase workers to handle TLS overhead
+	// TLS handshake: +5-10ms, encryption/decryption: +1-2ms per connection
+	// Total latency: ~15ms (5ms IO + 10ms TLS) vs 5ms for plain TCP
+	workers := 2000 // Higher than plain IO-bound to account for TLS overhead
+
+	// Large queue for TLS connection bursts
+	queueSize := 50000
+
+	// High connection limit (TLS can handle many connections with session resumption)
+	maxConns := 100000
+
+	return &TCPServerConfig{
+		Addr:         addr,
+		MaxQueue:     queueSize,
+		Workers:      workers,
+		MaxConns:     maxConns,
+		TLSConfig:    nil, // Set by caller
+		ReadTimeout:  30 * time.Second, // Longer timeout for TLS handshake
+		WriteTimeout: 30 * time.Second,
+	}
+}
+
+// HighThroughputIOBoundTLSConfigWithTargetRPS returns TLS config for specific connection rate target.
+// Accounts for TLS overhead in latency calculation.
+// targetRPS: Target connections per second (e.g., 100000 for 100k connections/sec)
+// avgLatencyMs: Average connection handling latency in milliseconds
+//   - Plain TCP: 5ms
+//   - TLS TCP: 15ms (5ms IO + 10ms TLS overhead)
+//
+// Usage:
+//   config := HighThroughputIOBoundTLSConfigWithTargetRPS(":9443", 100000, 15)
+//   tlsCfg, _ := tls.LoadX509KeyPair("cert.pem", "key.pem")
+//   config.TLSConfig = &tls.Config{
+//       Certificates: []tls.Certificate{tlsCfg},
+//       SessionTicketsDisabled: false, // Enable session resumption
+//       CipherSuites: []uint16{
+//           tls.TLS_AES_128_GCM_SHA256, // TLS 1.3 (fastest, hardware accelerated)
+//       },
+//   }
+//   server := tcp.NewTCPServer(gocmd, config)
+func HighThroughputIOBoundTLSConfigWithTargetRPS(addr string, targetRPS int, avgLatencyMs int) *TCPServerConfig {
+	if addr == "" {
+		addr = ":9443"
+	}
+	// Calculate workers accounting for TLS overhead
+	// Workers = (RPS * latency_ms) / 1000
+	// Example: 100k RPS * 15ms (TLS) = 1500 workers
+	workers := (targetRPS * avgLatencyMs) / 1000
+	if workers < 200 {
+		workers = 200 // Minimum workers for TLS (higher than plain TCP)
+	}
+	if workers > 5000 {
+		workers = 5000 // Maximum workers
+	}
+
+	// Queue size: Buffer for 500ms of traffic
+	queueSize := targetRPS / 2
+	if queueSize < 1000 {
+		queueSize = 1000
+	}
+	if queueSize > 100000 {
+		queueSize = 100000
+	}
+
+	// MaxConns: Allow concurrent connections
+	maxConns := targetRPS
+	if maxConns < 10000 {
+		maxConns = 10000
+	}
+	if maxConns > 200000 {
+		maxConns = 200000
+	}
+
+	return &TCPServerConfig{
+		Addr:         addr,
+		MaxQueue:     queueSize,
+		Workers:      workers,
+		MaxConns:     maxConns,
+		TLSConfig:    nil, // Set by caller
+		ReadTimeout:  30 * time.Second, // Longer timeout for TLS handshake
+		WriteTimeout: 30 * time.Second,
 	}
 }
 

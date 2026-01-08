@@ -14,17 +14,17 @@ import (
 )
 
 // Global logger - initialized once in main, used everywhere
-var Log *core.MultiLogger
-
+// var Log *core.MultiLogger
+var Log = core.NewDefaultLogger()
 func main() {
 	// Initialize global logger (console + file)
-	consoleLog := core.NewHybridLogger("fluxor", false)
-	fileLog, _ := core.NewFileAppendLogger(core.FileLoggerConfig{
-		Service:  "fluxor",
-		FilePath: "app.log",
-	})
-	defer fileLog.Close()
-	Log = core.NewMultiLogger(consoleLog, fileLog)
+	// consoleLog := core.NewHybridLogger("fluxor", false)
+	// fileLog, _ := core.NewFileAppendLogger(core.FileLoggerConfig{
+	// 	Service:  "fluxor",
+	// 	FilePath: "app.log",
+	// })
+	// defer fileLog.Close()
+	// Log = core.NewMultiLogger(consoleLog, fileLog)
 
 	Log.Info("============================================================")
 	Log.Info("  Fluxor High-Performance Server")

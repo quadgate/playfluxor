@@ -1,0 +1,24 @@
+{
+  "server": {
+    "configMode": "high-throughput",
+    "addr": ":8080",
+    "readTimeoutSec": 10,
+    "writeTimeoutSec": 10
+  },
+  "tls": {
+    "enabled": false,
+    "certFile": "",
+    "keyFile": "",
+    "caFile": "",
+    "domain": "localhost"
+  },
+  "metrics": {
+    "enabled": true,
+    "intervalSec": 5
+  },
+  "service": {
+    "name": "get-started-high-throughput",
+    "version": "1.0.0"
+  }
+}
+

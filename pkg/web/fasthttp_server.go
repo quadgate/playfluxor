@@ -186,6 +186,14 @@ func (c *TLSConfig) BuildTLSConfig() (*tls.Config, error) {
 		PreferServerCipherSuites: c.PreferServerCipherSuites,
 		ClientAuth:               c.ClientAuth,
 		InsecureSkipVerify:       c.InsecureSkipVerify,
+		
+		// Performance optimizations for high-throughput TLS
+		// Session tickets: Enabled by default in Go (SessionTicketsDisabled = false)
+		// This allows TLS session resumption, reducing handshake overhead
+		
+		// Client session cache: Enable for session resumption (TLS 1.2)
+		// Default: nil (no cache) - we'll use default for now
+		// For high-throughput, consider: ClientSessionCache: tls.NewLRUClientSessionCache(1000)
 	}
 
 	// Set defaults if not specified
@@ -195,6 +203,10 @@ func (c *TLSConfig) BuildTLSConfig() (*tls.Config, error) {
 	if tlsConfig.MaxVersion == 0 {
 		tlsConfig.MaxVersion = tls.VersionTLS13
 	}
+	
+	// Performance: Prefer TLS 1.3 (faster handshake, better performance)
+	// TLS 1.3 uses 1-RTT handshake vs 2-RTT in TLS 1.2
+	// Go's crypto/tls automatically uses TLS 1.3 when both client and server support it
 
 	// Load CA certificate for client verification if provided
 	if c.CAFile != "" {
@@ -288,6 +300,95 @@ func CCUBasedConfigWithUtilization(addr string, maxCCU int, utilizationPercent i
 		ReadTimeout:     10 * time.Second,
 		WriteTimeout:    10 * time.Second,
 		MaxConns:        maxConns, // Allow up to maxCCU connections
+		ReadBufferSize:  8192,
+		WriteBufferSize: 8192,
+	}
+}
+
+// HighThroughputIOBoundConfig returns configuration optimized for IO-bound workloads
+// Designed for high RPS scenarios where CPU utilization is low (10-30%)
+// Key optimizations:
+//   - High worker count (IO-bound: many goroutines OK, not limited by CPU cores)
+//   - Large queue size to handle bursts
+//   - High connection limits
+//   - Target: 100k+ RPS for IO-bound operations (HTTP, DB, file I/O)
+//
+// Usage:
+//   config := HighThroughputIOBoundConfig(":8080")
+//   server := web.NewFastHTTPServer(gocmd, config)
+func HighThroughputIOBoundConfig(addr string) *FastHTTPServerConfig {
+	// For IO-bound: Workers can be much higher than CPU cores
+	// CPU idle during I/O → many goroutines OK
+	workers := 2000 // High worker count for IO-bound
+
+	// Large queue to handle traffic bursts
+	// Queue size should accommodate peak load
+	queueSize := 50000
+
+	// High connection limit for concurrent clients
+	maxConns := 100000
+
+	return &FastHTTPServerConfig{
+		Addr:            addr,
+		MaxQueue:        queueSize,
+		Workers:         workers,
+		ReadTimeout:     10 * time.Second,
+		WriteTimeout:    10 * time.Second,
+		MaxConns:        maxConns,
+		ReadBufferSize:  8192,
+		WriteBufferSize: 8192,
+	}
+}
+
+// HighThroughputIOBoundConfigWithTargetRPS returns configuration for specific RPS target
+// targetRPS: Target requests per second (e.g., 100000 for 100k RPS)
+// avgLatencyMs: Average request latency in milliseconds
+//   - HTTP: 10ms (fast IO)
+//   - HTTPS: 20ms (10ms IO + 10ms TLS overhead)
+//   - TLS handshake: +5-10ms, encryption/decryption: +1-2ms per request
+// Formula: Workers = (targetRPS * avgLatencyMs) / 1000
+//          QueueSize = targetRPS * 0.5 (buffer for 500ms of traffic)
+//
+// Note: For TLS/HTTPS, use avgLatencyMs=20 to account for TLS overhead
+func HighThroughputIOBoundConfigWithTargetRPS(addr string, targetRPS int, avgLatencyMs int) *FastHTTPServerConfig {
+	// Calculate workers based on target RPS and latency
+	// Workers = (RPS * latency_ms) / 1000
+	// Example: 100k RPS * 10ms = 1000 workers
+	workers := (targetRPS * avgLatencyMs) / 1000
+	if workers < 100 {
+		workers = 100 // Minimum workers
+	}
+	if workers > 5000 {
+		workers = 5000 // Maximum workers to prevent excessive goroutines
+	}
+
+	// Queue size: Buffer for 500ms of traffic at target RPS
+	// This handles traffic bursts and network latency spikes
+	queueSize := targetRPS / 2
+	if queueSize < 1000 {
+		queueSize = 1000 // Minimum queue size
+	}
+	if queueSize > 100000 {
+		queueSize = 100000 // Maximum queue size
+	}
+
+	// MaxConns: Allow concurrent connections up to target RPS
+	// Each connection can handle multiple requests (HTTP/1.1 keep-alive)
+	maxConns := targetRPS
+	if maxConns < 10000 {
+		maxConns = 10000 // Minimum connections
+	}
+	if maxConns > 200000 {
+		maxConns = 200000 // Maximum connections
+	}
+
+	return &FastHTTPServerConfig{
+		Addr:            addr,
+		MaxQueue:        queueSize,
+		Workers:         workers,
+		ReadTimeout:     10 * time.Second,
+		WriteTimeout:    10 * time.Second,
+		MaxConns:        maxConns,
 		ReadBufferSize:  8192,
 		WriteBufferSize: 8192,
 	}
@@ -477,6 +578,54 @@ func (s *FastHTTPServer) FastRouter() *FastRouter {
 	return s.router
 }
 
+// RegisterMetricsEndpoint registers a /metrics endpoint for server monitoring
+// Returns JSON with current server metrics including:
+//   - Queue length and utilization
+//   - Rejected requests (backpressure)
+//   - Worker count
+//   - CCU (Concurrent Users) metrics
+//   - Request statistics
+//
+// Usage:
+//   server := web.NewFastHTTPServer(gocmd, config)
+//   server.RegisterMetricsEndpoint()  // Adds GET /metrics
+func (s *FastHTTPServer) RegisterMetricsEndpoint() {
+	s.router.GETFast("/metrics", func(ctx *FastRequestContext) error {
+		metrics := s.Metrics()
+		
+		// Calculate RPS (requests per second) if available
+		// Note: This is a snapshot, not a rate calculation
+		// For actual RPS, use time-based metrics collection
+		
+		response := map[string]interface{}{
+			"queue": map[string]interface{}{
+				"queued":      metrics.QueuedRequests,
+				"capacity":    metrics.QueueCapacity,
+				"utilization": fmt.Sprintf("%.2f%%", metrics.QueueUtilization),
+			},
+			"workers": metrics.Workers,
+			"ccu": map[string]interface{}{
+				"normal":      metrics.NormalCCU,
+				"current":     metrics.CurrentCCU,
+				"utilization": fmt.Sprintf("%.2f%%", metrics.CCUUtilization),
+			},
+			"requests": map[string]interface{}{
+				"total":      metrics.TotalRequests,
+				"successful": metrics.SuccessfulRequests,
+				"errors":     metrics.ErrorRequests,
+				"rejected":   metrics.RejectedRequests,
+			},
+			"bottleneck_indicators": map[string]interface{}{
+				"queue_full":        metrics.QueueUtilization > 90.0,
+				"rejecting_requests": metrics.RejectedRequests > 0,
+				"high_ccu":           metrics.CCUUtilization > 90.0,
+			},
+		}
+		
+		return ctx.JSON(fasthttp.StatusOK, response)
+	})
+}
+
 // Metrics returns current server metrics
 func (s *FastHTTPServer) Metrics() ServerMetrics {
 	bpMetrics := s.backpressure.GetMetrics()
@@ -543,9 +692,19 @@ func (s *FastHTTPServer) handleRequest(ctx *fasthttp.RequestCtx) {
 		// This maintains target utilization (e.g., 67%) under normal conditions
 		s.Logger().Info(fmt.Sprintf("backpressure: capacity exceeded for %s %s", method, path))
 		atomic.AddInt64(&s.rejectedRequests, 1)
-		ctx.Error("Service Unavailable", fasthttp.StatusServiceUnavailable)
+		ctx.SetStatusCode(fasthttp.StatusServiceUnavailable)
 		ctx.SetContentType("application/json")
-		if _, err := ctx.WriteString(`{"error":"capacity_exceeded","message":"Server at normal capacity - backpressure applied","code":"BACKPRESSURE"}`); err != nil {
+		response := map[string]interface{}{
+			"error":   "capacity_exceeded",
+			"message": "Server at normal capacity - backpressure applied",
+			"code":    "BACKPRESSURE",
+		}
+		jsonData, err := core.JSONEncode(response)
+		if err != nil {
+			s.Logger().Error(fmt.Sprintf("failed to encode backpressure response: %v", err))
+			return
+		}
+		if _, err := ctx.Write(jsonData); err != nil {
 			s.Logger().Error(fmt.Sprintf("failed to write backpressure response: %v", err))
 		}
 		return
@@ -561,14 +720,24 @@ func (s *FastHTTPServer) handleRequest(ctx *fasthttp.RequestCtx) {
 	defer func() {
 		if r := recover(); r != nil {
 			// Handler panic: return 500 error instead of crashing
-			ctx.Error("Internal Server Error", fasthttp.StatusInternalServerError)
+			ctx.SetStatusCode(fasthttp.StatusInternalServerError)
 			ctx.SetContentType("application/json")
 			requestID := string(ctx.Request.Header.Peek("X-Request-ID"))
 			if requestID == "" {
 				requestID = "unknown"
 			}
 			s.Logger().Error(fmt.Sprintf("handler panic (request_id=%s): %v", requestID, r))
-			if _, err := ctx.WriteString(fmt.Sprintf(`{"error":"handler_panic","message":"Request handler failed","request_id":"%s"}`, requestID)); err != nil {
+			response := map[string]interface{}{
+				"error":     "handler_panic",
+				"message":   "Request handler failed",
+				"request_id": requestID,
+			}
+			jsonData, err := core.JSONEncode(response)
+			if err != nil {
+				s.Logger().Error(fmt.Sprintf("failed to encode panic response: %v", err))
+				return
+			}
+			if _, err := ctx.Write(jsonData); err != nil {
 				s.Logger().Error(fmt.Sprintf("failed to write panic response: %v", err))
 			}
 		}

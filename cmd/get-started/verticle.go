@@ -49,16 +49,73 @@ func (v *HelloHTTPSVerticle) Start(ctx core.FluxorContext) error {
 	Log.Info("  Target: 50k+ RPS with TLS")
 	Log.Info("============================================================")
 
-	// Build server configuration
-	serverCfg := &web.FastHTTPServerConfig{
-		Addr:            v.cfg.Server.Addr,
-		MaxQueue:        v.cfg.Server.MaxQueue,
-		Workers:         v.cfg.Server.Workers,
-		ReadTimeout:     time.Duration(v.cfg.Server.ReadTimeoutSec) * time.Second,
-		WriteTimeout:    time.Duration(v.cfg.Server.WriteTimeoutSec) * time.Second,
-		MaxConns:        v.cfg.Server.MaxConns,
-		ReadBufferSize:  v.cfg.Server.ReadBufferSize,
-		WriteBufferSize: v.cfg.Server.WriteBufferSize,
+	// Build server configuration based on mode
+	var serverCfg *web.FastHTTPServerConfig
+	configMode := v.cfg.Server.ConfigMode
+	if configMode == "" {
+		configMode = "custom" // Default to custom for backward compatibility
+	}
+
+	switch configMode {
+	case "high-throughput":
+		// Use high-throughput IO-bound config
+		Log.Info("Using HighThroughputIOBoundConfig (2000 workers, 50k queue)")
+		serverCfg = web.HighThroughputIOBoundConfig(v.cfg.Server.Addr)
+		// Override timeouts from config if provided
+		if v.cfg.Server.ReadTimeoutSec > 0 {
+			serverCfg.ReadTimeout = time.Duration(v.cfg.Server.ReadTimeoutSec) * time.Second
+		}
+		if v.cfg.Server.WriteTimeoutSec > 0 {
+			serverCfg.WriteTimeout = time.Duration(v.cfg.Server.WriteTimeoutSec) * time.Second
+		}
+
+	case "target-rps":
+		// Use target RPS config
+		targetRPS := v.cfg.Server.TargetRPS
+		if targetRPS == 0 {
+			targetRPS = 100000 // Default 100k RPS
+		}
+		avgLatencyMs := v.cfg.Server.AvgLatencyMs
+		if avgLatencyMs == 0 {
+			avgLatencyMs = 10 // Default 10ms latency
+		}
+		Log.Info(fmt.Sprintf("Using HighThroughputIOBoundConfigWithTargetRPS (target: %d RPS, latency: %dms)", targetRPS, avgLatencyMs))
+		serverCfg = web.HighThroughputIOBoundConfigWithTargetRPS(v.cfg.Server.Addr, targetRPS, avgLatencyMs)
+		// Override timeouts from config if provided
+		if v.cfg.Server.ReadTimeoutSec > 0 {
+			serverCfg.ReadTimeout = time.Duration(v.cfg.Server.ReadTimeoutSec) * time.Second
+		}
+		if v.cfg.Server.WriteTimeoutSec > 0 {
+			serverCfg.WriteTimeout = time.Duration(v.cfg.Server.WriteTimeoutSec) * time.Second
+		}
+
+	case "default":
+		// Use default config
+		Log.Info("Using DefaultFastHTTPServerConfig (100 workers, 10k queue)")
+		serverCfg = web.DefaultFastHTTPServerConfig(v.cfg.Server.Addr)
+		// Override timeouts from config if provided
+		if v.cfg.Server.ReadTimeoutSec > 0 {
+			serverCfg.ReadTimeout = time.Duration(v.cfg.Server.ReadTimeoutSec) * time.Second
+		}
+		if v.cfg.Server.WriteTimeoutSec > 0 {
+			serverCfg.WriteTimeout = time.Duration(v.cfg.Server.WriteTimeoutSec) * time.Second
+		}
+
+	case "custom":
+		fallthrough
+	default:
+		// Use custom config from file
+		Log.Info("Using custom configuration from config file")
+		serverCfg = &web.FastHTTPServerConfig{
+			Addr:            v.cfg.Server.Addr,
+			MaxQueue:        v.cfg.Server.MaxQueue,
+			Workers:         v.cfg.Server.Workers,
+			ReadTimeout:     time.Duration(v.cfg.Server.ReadTimeoutSec) * time.Second,
+			WriteTimeout:    time.Duration(v.cfg.Server.WriteTimeoutSec) * time.Second,
+			MaxConns:        v.cfg.Server.MaxConns,
+			ReadBufferSize:  v.cfg.Server.ReadBufferSize,
+			WriteBufferSize: v.cfg.Server.WriteBufferSize,
+		}
 	}
 
 	// Configure TLS if enabled
@@ -84,19 +141,32 @@ func (v *HelloHTTPSVerticle) Start(ctx core.FluxorContext) error {
 	// Create server and router
 	v.server = web.NewFastHTTPServer(gocmd, serverCfg)
 	v.router = v.server.FastRouter()
+	
+	// Register built-in metrics endpoint (in addition to custom /metrics)
+	v.server.RegisterMetricsEndpoint()
+	
 	v.registerRoutes()
 
 	// Log configuration
-	Log.Info(fmt.Sprintf("Server: %s | Workers: %d | MaxQueue: %d",
-		v.cfg.Server.Addr, v.cfg.Server.Workers, v.cfg.Server.MaxQueue))
+	Log.Info(fmt.Sprintf("Server: %s | Mode: %s | Workers: %d | MaxQueue: %d | MaxConns: %d",
+		v.cfg.Server.Addr, configMode, serverCfg.Workers, serverCfg.MaxQueue, serverCfg.MaxConns))
 
 	// Start metrics reporting
 	if v.cfg.Metrics.Enabled {
 		go v.reportMetrics(ctx.Context())
 	}
 
-	// Start server (blocking)
-	return v.server.Start()
+	// Start server in background goroutine (non-blocking)
+	// The server's Start() method is blocking (calls ListenAndServe),
+	// so we run it in a goroutine to avoid blocking the verticle Start() method
+	go func() {
+		if err := v.server.Start(); err != nil {
+			Log.Error(fmt.Sprintf("Server error: %v", err))
+		}
+	}()
+
+	// Return immediately - server is now running in background
+	return nil
 }
 
 // registerRoutes registers all HTTP routes
