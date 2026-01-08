@@ -324,7 +324,8 @@ go 1.24.0
 
 require github.com/fluxorio/fluxor v0.0.0
 `
-	return os.WriteFile(filepath.Join(appName, "go.mod"), []byte(content), 0644)
+	// Use restrictive permissions (0600) to prevent unauthorized access
+	return os.WriteFile(filepath.Join(appName, "go.mod"), []byte(content), 0600)
 }
 
 func createReadme(appName string) error {
@@ -373,5 +374,6 @@ A simple Fluxor application starter template.
 - [Primary Pattern Guide](https://github.com/fluxorio/fluxor/blob/main/docs/PRIMARY_PATTERN.md)
 - [Examples](https://github.com/fluxorio/fluxor/tree/main/examples)
 `
-	return os.WriteFile(filepath.Join(appName, "README.md"), []byte(content), 0644)
+	// Use restrictive permissions (0600) to prevent unauthorized access
+	return os.WriteFile(filepath.Join(appName, "README.md"), []byte(content), 0600)
 }

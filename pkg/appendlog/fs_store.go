@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -399,6 +400,10 @@ func (s *fsStore) flushLoop() {
 func (s *fsStore) appendToDisk(offset Offset, data []byte) error {
 	// Record format (little endian):
 	// [offset u64][len u32][data bytes]
+	// Validate data size to prevent integer overflow when converting to uint32
+	if len(data) > math.MaxUint32 {
+		return fmt.Errorf("data size %d exceeds maximum uint32 value %d: %w", len(data), math.MaxUint32, ErrInvalidData)
+	}
 	var hdr [12]byte
 	binary.LittleEndian.PutUint64(hdr[0:8], uint64(offset))
 	binary.LittleEndian.PutUint32(hdr[8:12], uint32(len(data)))

@@ -77,7 +77,7 @@ func NewConnection(config Config) (*Connection, error) {
 	if config.TLS != nil && config.TLS.Enabled {
 		// Warn if certificate verification is disabled (security risk)
 		if config.TLS.InsecureSkipVerify {
-			logger.Warn("TLS InsecureSkipVerify is enabled - certificate verification is disabled. This is insecure and should only be used for development/testing.")
+			logger.Error("TLS InsecureSkipVerify is enabled - certificate verification is disabled. This is insecure and should only be used for development/testing.")
 		}
 		// #nosec G402 -- InsecureSkipVerify is a documented configuration option
 		// for development/testing with self-signed certificates. A warning is logged when enabled.

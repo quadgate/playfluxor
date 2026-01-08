@@ -25,7 +25,9 @@ func runMetricsCommand(args []string) error {
 	endpoint := metricsCmd.String("endpoint", "", "Metrics endpoint URL (e.g., http://localhost:8080/metrics)")
 	format := metricsCmd.String("format", "prometheus", "Output format: prometheus, json")
 	output := metricsCmd.String("output", "", "Output file (default: stdout)")
-	metricsCmd.Parse(args)
+	if err := metricsCmd.Parse(args); err != nil {
+		return fmt.Errorf("failed to parse flags: %w", err)
+	}
 
 	if *endpoint == "" {
 		fmt.Fprintf(os.Stderr, "Error: -endpoint is required\n\n")

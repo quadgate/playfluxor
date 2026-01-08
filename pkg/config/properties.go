@@ -38,6 +38,7 @@ func LoadProperties(path string, target interface{}) error {
 		return fmt.Errorf("fail-fast: properties file not found: %s", path)
 	}
 
+	// #nosec G304 -- path is provided by the caller (library function); callers should validate/lock down inputs if untrusted.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("failed to read properties file %s: %w", path, err)
