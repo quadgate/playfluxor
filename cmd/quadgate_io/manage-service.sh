@@ -1,10 +1,10 @@
 #!/bin/bash
-# Manage fluxor-get-started systemd service
+# Manage fluxor-quadgate_io systemd service
 # Usage: ./manage-service.sh <command> <remote_host> [remote_user]
 
 set -e
 
-SERVICE_NAME="fluxor-get-started"
+SERVICE_NAME="fluxor-quadgate_io"
 COMMAND="${1:-help}"
 REMOTE_HOST="${2:-}"
 REMOTE_USER="${3:-root}"
@@ -126,11 +126,11 @@ case "$COMMAND" in
     revert)
         log_info "Reverting to backup binary..."
         ssh "$REMOTE_USER@$REMOTE_HOST" << 'EOF'
-if [ -f /opt/fluxor/get-started.bak ]; then
-    systemctl stop fluxor-get-started
-    mv /opt/fluxor/get-started /opt/fluxor/get-started.old
-    mv /opt/fluxor/get-started.bak /opt/fluxor/get-started
-    systemctl start fluxor-get-started
+if [ -f /opt/fluxor/quadgate_io.bak ]; then
+    systemctl stop fluxor-quadgate_io
+    mv /opt/fluxor/quadgate_io /opt/fluxor/quadgate_io.old
+    mv /opt/fluxor/quadgate_io.bak /opt/fluxor/quadgate_io
+    systemctl start fluxor-quadgate_io
     echo "✓ Reverted to backup"
 else
     echo "✗ Backup not found"

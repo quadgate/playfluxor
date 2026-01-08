@@ -1,11 +1,11 @@
 #!/bin/bash
-# Deploy script for get-started binary
+# Deploy script for quadgate_io binary
 # Usage: ./deploy.sh <server_host> [server_user] [remote_path]
 
 set -e
 
 # Configuration
-BINARY_NAME="get-started"
+BINARY_NAME="quadgate_io"
 LOCAL_BUILD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REMOTE_USER="${2:-root}"
 REMOTE_HOST="${1:-localhost}"
@@ -26,7 +26,7 @@ if [ -z "$REMOTE_HOST" ]; then
     exit 1
 fi
 
-echo -e "${YELLOW}=== Fluxor Get-Started Deployment ===${NC}"
+echo -e "${YELLOW}=== Fluxor Quadgate_io Deployment ===${NC}"
 echo "Local build directory: $LOCAL_BUILD_DIR"
 echo "Remote host: $REMOTE_USER@$REMOTE_HOST"
 echo "Remote path: $REMOTE_PATH"
@@ -91,7 +91,7 @@ echo "  1. Review new config: cat $REMOTE_PATH/config.json.new"
 echo "  2. Backup current config: cp $REMOTE_PATH/config.json $REMOTE_PATH/config.json.backup"
 echo "  3. Deploy new config: mv $REMOTE_PATH/config.json.new $REMOTE_PATH/config.json"
 echo "  4. Test binary: $REMOTE_PATH/$BINARY_NAME --help"
-echo "  5. Restart service: systemctl restart fluxor-get-started (if systemd service exists)"
+echo "  5. Restart service: systemctl restart fluxor-quadgate_io (if systemd service exists)"
 echo ""
 echo "Rollback command (if needed):"
 echo "  ssh $REMOTE_USER@$REMOTE_HOST \"mv ${REMOTE_BIN_PATH}.bak $REMOTE_BIN_PATH\""

@@ -1,6 +1,8 @@
 {
   "server": {
-    "configMode": "high-throughput",
+    "configMode": "target-rps",
+    "targetRPS": 100000,
+    "avgLatencyMs": 10,
     "addr": ":8080",
     "readTimeoutSec": 10,
     "writeTimeoutSec": 10
@@ -17,7 +19,7 @@
     "intervalSec": 5
   },
   "service": {
-    "name": "get-started-high-throughput",
+    "name": "quadgate_io-target-rps",
     "version": "1.0.0"
   }
 }

@@ -8,11 +8,10 @@ replace github.com/fluxorio/fluxor/examples/fluxor-project/common => ../../examp
 
 require (
 	github.com/fluxorio/fluxor v0.0.0-00010101000000-000000000000
-	github.com/valyala/fasthttp v1.68.0
+	github.com/fluxorio/fluxor/examples/fluxor-project/common v0.0.0
 )
 
 require (
-	github.com/andybalholm/brotli v1.2.0 // indirect
 	github.com/antithesishq/antithesis-sdk-go v0.5.0-default-no-op // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -32,7 +31,7 @@ require (
 	github.com/prometheus/client_model v0.6.2 // indirect
 	github.com/prometheus/common v0.66.1 // indirect
 	github.com/prometheus/procfs v0.16.1 // indirect
-	github.com/valyala/bytebufferpool v1.0.0 // indirect
+	github.com/rogpeppe/go-internal v1.14.1 // indirect
 	go.yaml.in/yaml/v2 v2.4.2 // indirect
 	golang.org/x/crypto v0.46.0 // indirect
 	golang.org/x/sys v0.39.0 // indirect

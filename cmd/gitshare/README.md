@@ -1,6 +1,6 @@
 # gitshare
 
-A minimal service to securely view a single file from a private GitHub repository. Built using Fluxor's fast HTTP server, following the get-started command structure.
+A minimal service to securely view a single file from a private GitHub repository. Built using Fluxor's fast HTTP server, following the quadgate_io command structure.
 
 ## Endpoints
 

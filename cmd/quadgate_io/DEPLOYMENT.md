@@ -1,6 +1,6 @@
-# Deployment Guide - Get-Started
+# Deployment Guide - Quadgate_io
 
-This directory includes scripts and tools for deploying the get-started binary to production servers.
+This directory includes scripts and tools for deploying the quadgate_io binary to production servers.
 
 ## Quick Start
 
@@ -34,13 +34,13 @@ The `deploy.sh` script:
 
 ```bash
 # Push to Docker Hub
-./docker-push.sh docker.io fluxor/get-started:v1.0
+./docker-push.sh docker.io fluxor/quadgate_io:v1.0
 
 # Push to GCR
 ./docker-push.sh gcr.io/my-project:latest
 
 # Push to private registry
-./docker-push.sh registry.company.com:5000/get-started:latest
+./docker-push.sh registry.company.com:5000/quadgate_io:latest
 
 # Using make
 make docker-push REGISTRY=docker.io TAG=v1.0
@@ -56,11 +56,11 @@ The `docker-push.sh` script:
 
 ### Option 3: Systemd Service (Linux)
 
-Create `/etc/systemd/system/fluxor-get-started.service`:
+Create `/etc/systemd/system/fluxor-quadgate_io.service`:
 
 ```ini
 [Unit]
-Description=Fluxor Get-Started Service
+Description=Fluxor Quadgate_io Service
 After=network.target
 StartLimitIntervalSec=0
 
@@ -70,10 +70,10 @@ Restart=always
 RestartSec=10
 User=fluxor
 WorkingDirectory=/opt/fluxor
-ExecStart=/opt/fluxor/get-started /opt/fluxor/config.json
+ExecStart=/opt/fluxor/quadgate_io /opt/fluxor/config.json
 StandardOutput=journal
 StandardError=journal
-SyslogIdentifier=fluxor-get-started
+SyslogIdentifier=fluxor-quadgate_io
 
 # Resource limits
 LimitNOFILE=100000
@@ -91,37 +91,37 @@ Deploy and manage:
 
 # On server:
 sudo systemctl daemon-reload
-sudo systemctl enable fluxor-get-started
-sudo systemctl start fluxor-get-started
-sudo systemctl status fluxor-get-started
+sudo systemctl enable fluxor-quadgate_io
+sudo systemctl start fluxor-quadgate_io
+sudo systemctl status fluxor-quadgate_io
 
 # Check logs
-sudo journalctl -u fluxor-get-started -f
+sudo journalctl -u fluxor-quadgate_io -f
 ```
 
 ### Option 4: Kubernetes Deployment
 
-Create deployment manifest (e.g., `get-started-deployment.yaml`):
+Create deployment manifest (e.g., `quadgate_io-deployment.yaml`):
 
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: fluxor-get-started
+  name: fluxor-quadgate_io
   namespace: default
 spec:
   replicas: 3
   selector:
     matchLabels:
-      app: get-started
+      app: quadgate_io
   template:
     metadata:
       labels:
-        app: get-started
+        app: quadgate_io
     spec:
       containers:
-      - name: get-started
-        image: docker.io/fluxor/get-started:latest
+      - name: quadgate_io
+        image: docker.io/fluxor/quadgate_io:latest
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -154,13 +154,13 @@ spec:
       volumes:
       - name: config
         configMap:
-          name: get-started-config
+          name: quadgate_io-config
 
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: get-started-config
+  name: quadgate_io-config
 data:
   config.json: |
     {
@@ -179,11 +179,11 @@ data:
 apiVersion: v1
 kind: Service
 metadata:
-  name: fluxor-get-started-service
+  name: fluxor-quadgate_io-service
 spec:
   type: LoadBalancer
   selector:
-    app: get-started
+    app: quadgate_io
   ports:
   - port: 80
     targetPort: 8080
@@ -192,9 +192,9 @@ spec:
 Deploy to Kubernetes:
 
 ```bash
-kubectl apply -f get-started-deployment.yaml
-kubectl get deployment fluxor-get-started
-kubectl logs deployment/fluxor-get-started
+kubectl apply -f quadgate_io-deployment.yaml
+kubectl get deployment fluxor-quadgate_io
+kubectl logs deployment/fluxor-quadgate_io
 ```
 
 ## Configuration Management
@@ -228,7 +228,7 @@ kubectl logs deployment/fluxor-get-started
 
 ```bash
 # Check binary is running
-ssh user@host "ps aux | grep get-started"
+ssh user@host "ps aux | grep quadgate_io"
 
 # Health endpoint
 curl http://server:8080/health
@@ -255,22 +255,22 @@ curl http://server:8080/info
 ### Binary Rollback (SSH)
 ```bash
 # Automatic backup is created during deploy.sh
-ssh user@host "mv /opt/fluxor/get-started.bak /opt/fluxor/get-started"
-ssh user@host "systemctl restart fluxor-get-started"  # If using systemd
+ssh user@host "mv /opt/fluxor/quadgate_io.bak /opt/fluxor/quadgate_io"
+ssh user@host "systemctl restart fluxor-quadgate_io"  # If using systemd
 ```
 
 ### Docker Rollback
 ```bash
 # Revert to previous image tag
-docker run -d --name fluxor-get-started \
+docker run -d --name fluxor-quadgate_io \
   --replace \
-  my-registry/get-started:previous-tag
+  my-registry/quadgate_io:previous-tag
 ```
 
 ### Kubernetes Rollback
 ```bash
-kubectl rollout history deployment/fluxor-get-started
-kubectl rollout undo deployment/fluxor-get-started --to-revision=N
+kubectl rollout history deployment/fluxor-quadgate_io
+kubectl rollout undo deployment/fluxor-quadgate_io --to-revision=N
 ```
 
 ## Performance Tuning
@@ -344,7 +344,7 @@ Server exposes metrics at `/metrics` endpoint for integration with Prometheus, G
 Example Prometheus scrape config:
 ```yaml
 scrape_configs:
-  - job_name: 'fluxor-get-started'
+  - job_name: 'fluxor-quadgate_io'
     static_configs:
       - targets: ['server:8080']
     metrics_path: '/metrics'
@@ -358,6 +358,6 @@ For deployment issues, check:
 2. SSH access: `ssh user@server.com "echo OK"`
 3. Disk space: `ssh user@server.com "df -h /opt/fluxor"`
 4. Service logs: `ssh user@server.com "tail -f /opt/fluxor/app.log"`
-5. Binary permissions: `ssh user@server.com "ls -la /opt/fluxor/get-started"`
+5. Binary permissions: `ssh user@server.com "ls -la /opt/fluxor/quadgate_io"`
 
 For runtime issues, see main [README.md](./README.md) and [../../TROUBLESHOOTING.md](../../TROUBLESHOOTING.md).

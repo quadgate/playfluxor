@@ -1,5 +1,5 @@
 #!/bin/bash
-# Docker push script for get-started
+# Docker push script for quadgate_io
 # Builds and pushes Docker image to registry
 # Usage: ./docker-push.sh <registry_url> [tag] [dockerfile_path]
 
@@ -9,7 +9,7 @@ set -e
 REGISTRY="${1:-docker.io}"
 USERNAME="${DOCKER_USERNAME:-}"
 NAMESPACE="${DOCKER_NAMESPACE:-fluxor}"
-IMAGE_NAME="get-started"
+IMAGE_NAME="quadgate_io"
 TAG="${2:-latest}"
 DOCKERFILE="${3:-./Dockerfile}"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -45,7 +45,7 @@ if [ -z "$REGISTRY" ]; then
     echo "Examples:"
     echo "  $0 docker.io my-registry/fluxor:v1.0"
     echo "  $0 gcr.io/my-project fluxor:latest"
-    echo "  $0 localhost:5000 get-started:dev"
+    echo "  $0 localhost:5000 quadgate_io:dev"
     exit 1
 fi
 
@@ -128,14 +128,14 @@ log_info "Size: $IMAGE_SIZE"
 echo ""
 log_info "Quick start on remote server:"
 echo "  docker pull $IMAGE_REFERENCE"
-echo "  docker run -d --name fluxor-get-started \\"
+echo "  docker run -d --name fluxor-quadgate_io \\"
 echo "    -p 8080:8080 \\"
 echo "    -v /etc/fluxor/config.json:/app/config.json \\"
 echo "    $IMAGE_REFERENCE"
 echo ""
 log_info "Or with docker-compose:"
 echo "  services:"
-echo "    get-started:"
+echo "    quadgate_io:"
 echo "      image: $IMAGE_REFERENCE"
 echo "      ports:"
 echo "        - '8080:8080'"

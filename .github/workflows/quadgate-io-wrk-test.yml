@@ -1,17 +1,17 @@
-name: Stress Test Get-Started
+name: Stress Test Quadgate_io
 
 on:
   push:
     branches: [ main, develop ]
     paths:
-      - 'cmd/get-started/**'
+      - 'cmd/quadgate_io/**'
       - 'pkg/**'
       - 'go.mod'
       - 'go.sum'
   pull_request:
     branches: [ main, develop ]
     paths:
-      - 'cmd/get-started/**'
+      - 'cmd/quadgate_io/**'
       - 'pkg/**'
   workflow_dispatch:
     inputs:
@@ -42,7 +42,7 @@ env:
 
 jobs:
   stress-test:
-    name: Stress Test Get-Started
+    name: Stress Test Quadgate_io
     runs-on: ubuntu-latest
     timeout-minutes: 10
     
@@ -68,25 +68,25 @@ jobs:
     - name: Download dependencies
       run: go mod download
 
-    - name: Build get-started
-      working-directory: cmd/get-started
+    - name: Build quadgate_io
+      working-directory: cmd/quadgate_io
       run: |
-        echo "Building get-started..."
+        echo "Building quadgate_io..."
         pwd
         ls -la
         
         # Build the entire package (not just main.go)
-        go build -v -o /tmp/get-started .
+        go build -v -o /tmp/quadgate_io .
         if [ $? -eq 0 ]; then
           echo "✓ Build successful"
-          ls -lh /tmp/get-started
+          ls -lh /tmp/quadgate_io
         else
           echo "✗ Build failed"
           exit 1
         fi
 
     - name: Generate TLS certificates
-      working-directory: cmd/get-started
+      working-directory: cmd/quadgate_io
       run: |
         echo "Generating TLS certificates (if needed)..."
         # Install openssl if not available
@@ -108,18 +108,18 @@ jobs:
           echo "✓ Certificates already exist"
         fi
 
-    - name: Start get-started server
-      working-directory: cmd/get-started
+    - name: Start quadgate_io server
+      working-directory: cmd/quadgate_io
       run: |
-        echo "Starting get-started server..."
+        echo "Starting quadgate_io server..."
         # Copy binary to working directory
-        cp /tmp/get-started ./get-started || true
+        cp /tmp/quadgate_io ./quadgate_io || true
         
         # Copy required files and use HTTP config for testing (port 8080)
         cp config.docker.json ./config.json || true
         
         # Start server in background
-        ./get-started > /tmp/get-started.log 2>&1 &
+        ./quadgate_io > /tmp/quadgate_io.log 2>&1 &
         SERVER_PID=$!
         echo "SERVER_PID=$SERVER_PID" >> $GITHUB_ENV
         
@@ -133,7 +133,7 @@ jobs:
         else
           echo "✗ Server failed to start"
           echo "=== Server Logs ==="
-          cat /tmp/get-started.log || true
+          cat /tmp/quadgate_io.log || true
           exit 1
         fi
 
@@ -153,7 +153,7 @@ jobs:
         if ! curl -s -f http://localhost:8080/health > /dev/null 2>&1; then
           echo "✗ Server failed to respond"
           echo "=== Server Logs ==="
-          cat /tmp/get-started.log || true
+          cat /tmp/quadgate_io.log || true
           exit 1
         fi
 
@@ -218,9 +218,9 @@ jobs:
           else
             echo "⚠️  Server stopped after stress test completed"
             echo "=== Server Logs (last 50 lines) ==="
-            tail -n 50 /tmp/get-started.log || true
+            tail -n 50 /tmp/quadgate_io.log || true
             # Check for deployment timeout errors in logs
-            if grep -q "start timeout for deployment" /tmp/get-started.log 2>/dev/null; then
+            if grep -q "start timeout for deployment" /tmp/quadgate_io.log 2>/dev/null; then
               echo "⚠️  Deployment timeout detected in logs"
               echo "Note: Stress test completed successfully before server stopped"
               echo "This may indicate a post-test cleanup issue, not a stress test failure"
@@ -234,7 +234,7 @@ jobs:
           if [ "$SERVER_OK" = "false" ]; then
             echo "✗ Server crashed or stopped responding during stress test"
             echo "=== Server Logs ==="
-            tail -n 100 /tmp/get-started.log || true
+            tail -n 100 /tmp/quadgate_io.log || true
           fi
           exit 1
         fi
@@ -261,15 +261,15 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: get-started-stress-test-results-${{ github.sha }}
+        name: quadgate_io-stress-test-results-${{ github.sha }}
         path: |
           /tmp/wrk_results.txt
-          /tmp/get-started.log
+          /tmp/quadgate_io.log
         retention-days: 30
 
     - name: Stop server gracefully
       if: always()
-      working-directory: cmd/get-started
+      working-directory: cmd/quadgate_io
       run: |
         # Use shutdown script if available, otherwise fallback to direct kill
         if [ -f ./shutdown.sh ]; then
@@ -302,12 +302,12 @@ jobs:
     - name: Check server logs
       if: always()
       run: |
-        if [ -f /tmp/get-started.log ]; then
+        if [ -f /tmp/quadgate_io.log ]; then
           echo "=== Server Logs (last 100 lines) ==="
-          tail -n 100 /tmp/get-started.log || true
+          tail -n 100 /tmp/quadgate_io.log || true
           
           # Check for critical errors
-          if grep -iE "fatal|panic|error" /tmp/get-started.log | tail -n 20; then
+          if grep -iE "fatal|panic|error" /tmp/quadgate_io.log | tail -n 20; then
             echo "⚠️ Found errors in server logs"
           fi
         fi
@@ -316,7 +316,7 @@ jobs:
       if: success()
       run: |
         echo "## ✅ Stress Test Completed Successfully" >> $GITHUB_STEP_SUMMARY
-        echo "- Get-Started server built successfully" >> $GITHUB_STEP_SUMMARY
+        echo "- Quadgate_io server built successfully" >> $GITHUB_STEP_SUMMARY
         echo "- Server started and remained stable" >> $GITHUB_STEP_SUMMARY
         echo "- Stress test completed with ${{ env.TEST_CONNECTIONS }} connections" >> $GITHUB_STEP_SUMMARY
         echo "- Results uploaded as artifacts" >> $GITHUB_STEP_SUMMARY

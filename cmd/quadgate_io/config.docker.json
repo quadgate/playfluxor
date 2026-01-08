@@ -20,7 +20,7 @@
     "intervalSec": 10
   },
   "service": {
-    "name": "get-started",
+    "name": "quadgate_io",
     "version": "1.0.0"
   }
 }

@@ -1,5 +1,5 @@
 [Unit]
-Description=Fluxor Get-Started High-Performance Server
+Description=Fluxor Quadgate_io High-Performance Server
 Documentation=file:///opt/fluxor/README.md
 After=network.target
 StartLimitIntervalSec=60
@@ -16,13 +16,13 @@ RestartSec=10
 WorkingDirectory=/opt/fluxor
 
 # Service execution
-ExecStart=/opt/fluxor/get-started /opt/fluxor/config.json
+ExecStart=/opt/fluxor/quadgate_io /opt/fluxor/config.json
 ExecReload=/bin/kill -HUP $MAINPID
 
 # Output handling
 StandardOutput=journal
 StandardError=journal
-SyslogIdentifier=fluxor-get-started
+SyslogIdentifier=fluxor-quadgate_io
 
 # Resource limits (for 50k+ RPS)
 LimitNOFILE=100000
