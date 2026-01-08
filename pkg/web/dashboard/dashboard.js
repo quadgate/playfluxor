@@ -4,7 +4,7 @@
 
     const API_ENDPOINT = '/api/dashboard/metrics';
     const REFRESH_INTERVAL = 2000; // 2 seconds
-    const HISTORY_LENGTH = 150; // 5 minutes at 2 second intervals
+    const HISTORY_LENGTH = 30; // 1 minute at 2 second intervals (reduced from 150)
 
     let throughputChart = null;
     let metricsHistory = [];
@@ -41,13 +41,17 @@
                 scales: {
                     x: {
                         ticks: {
-                            color: '#94a3b8'
+                            color: '#94a3b8',
+                            maxRotation: 45,
+                            minRotation: 45,
+                            maxTicksLimit: 10
                         },
                         grid: {
                             color: 'rgba(148, 163, 184, 0.1)'
                         }
                     },
                     y: {
+                        beginAtZero: true,
                         ticks: {
                             color: '#94a3b8'
                         },
@@ -139,7 +143,10 @@
 
     // Update throughput chart
     function updateChart(throughput, timestamp) {
-        if (!throughputChart) return;
+        if (!throughputChart) {
+            console.error('Chart not initialized');
+            return;
+        }
 
         const timeStr = new Date(timestamp).toLocaleTimeString();
         
@@ -157,7 +164,9 @@
         // Update chart
         throughputChart.data.labels = metricsHistory.map(m => m.time);
         throughputChart.data.datasets[0].data = metricsHistory.map(m => m.throughput);
-        throughputChart.update('none'); // 'none' mode for smooth updates
+        
+        // Force update with animation
+        throughputChart.update();
     }
 
     // Update statistics table

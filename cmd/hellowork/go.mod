@@ -1,6 +1,6 @@
 module github.com/fluxorio/fluxor/cmd/hellowork
 
-go 1.25.5
+go 1.24.0
 
 replace github.com/fluxorio/fluxor => ../..
 

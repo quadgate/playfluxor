@@ -36,14 +36,20 @@ type DashboardMetrics struct {
 
 // executorEntry represents a registered executor
 type executorEntry struct {
-	id       string
-	executor Executor
+	id                 string
+	executor           Executor
+	lastCompletedTasks int64
+	lastTimestamp      time.Time
+	lastThroughput     float64
 }
 
 // workerPoolEntry represents a registered worker pool
 type workerPoolEntry struct {
-	id   string
-	pool WorkerPool
+	id                 string
+	pool               WorkerPool
+	lastCompletedTasks int64
+	lastTimestamp      time.Time
+	lastThroughput     float64
 }
 
 // dashboardRegistry is a global registry for tracking executors and worker pools
@@ -70,8 +76,10 @@ func RegisterExecutor(id string, executor Executor) {
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
 	registry.executors[id] = &executorEntry{
-		id:       id,
-		executor: executor,
+		id:                 id,
+		executor:           executor,
+		lastCompletedTasks: 0,
+		lastTimestamp:      time.Now(),
 	}
 }
 
@@ -90,8 +98,10 @@ func RegisterWorkerPool(id string, pool WorkerPool) {
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
 	registry.workerPools[id] = &workerPoolEntry{
-		id:   id,
-		pool: pool,
+		id:                 id,
+		pool:               pool,
+		lastCompletedTasks: 0,
+		lastTimestamp:      time.Now(),
 	}
 }
 
@@ -104,30 +114,39 @@ func UnregisterWorkerPool(id string) {
 
 // GetDashboardMetrics collects metrics from all registered executors and worker pools
 func GetDashboardMetrics() DashboardMetrics {
-	registry.mu.RLock()
-	executorEntries := make([]*executorEntry, 0, len(registry.executors))
-	for _, entry := range registry.executors {
-		executorEntries = append(executorEntries, entry)
-	}
-	poolEntries := make([]*workerPoolEntry, 0, len(registry.workerPools))
-	for _, entry := range registry.workerPools {
-		poolEntries = append(poolEntries, entry)
-	}
-	registry.mu.RUnlock()
+	registry.mu.Lock() // Use write lock since we're updating lastCompletedTasks and lastTimestamp
+	defer registry.mu.Unlock()
 
-	executorMetrics := make([]ExecutorMetrics, 0, len(executorEntries))
-	workerPoolMetrics := make([]WorkerPoolMetrics, 0, len(poolEntries))
-
-	// Calculate elapsed time for throughput
-	elapsed := time.Since(registry.startTime).Seconds()
-	if elapsed < 1.0 {
-		elapsed = 1.0 // Avoid division by zero
-	}
+	executorMetrics := make([]ExecutorMetrics, 0, len(registry.executors))
+	workerPoolMetrics := make([]WorkerPoolMetrics, 0, len(registry.workerPools))
 
 	// Collect executor metrics
-	for _, entry := range executorEntries {
+	for _, entry := range registry.executors {
 		stats := entry.executor.Stats()
-		throughput := float64(stats.CompletedTasks) / elapsed
+
+		// Calculate throughput based on delta since last measurement
+		now := time.Now()
+		deltaTime := now.Sub(entry.lastTimestamp).Seconds()
+		if deltaTime < 0.1 {
+			deltaTime = 0.1 // Avoid division by very small numbers
+		}
+
+		deltaTasks := stats.CompletedTasks - entry.lastCompletedTasks
+		instantThroughput := float64(deltaTasks) / deltaTime
+
+		// Apply exponential smoothing: 70% new value, 30% old value
+		// This prevents sharp drops to zero when no tasks complete
+		var throughput float64
+		if entry.lastThroughput == 0 {
+			throughput = instantThroughput
+		} else {
+			throughput = 0.7*instantThroughput + 0.3*entry.lastThroughput
+		}
+
+		// Update last values for next calculation
+		entry.lastCompletedTasks = stats.CompletedTasks
+		entry.lastTimestamp = now
+		entry.lastThroughput = throughput
 
 		// Worker utilization: For executor, we assume all workers are active if queue is not empty
 		// This is a simplification - real implementation would track active workers
@@ -150,9 +169,32 @@ func GetDashboardMetrics() DashboardMetrics {
 	}
 
 	// Collect worker pool metrics
-	for _, entry := range poolEntries {
+	for _, entry := range registry.workerPools {
 		stats := entry.pool.Stats()
-		throughput := float64(stats.CompletedTasks) / elapsed
+
+		// Calculate throughput based on delta since last measurement
+		now := time.Now()
+		deltaTime := now.Sub(entry.lastTimestamp).Seconds()
+		if deltaTime < 0.1 {
+			deltaTime = 0.1 // Avoid division by very small numbers
+		}
+
+		deltaTasks := stats.CompletedTasks - entry.lastCompletedTasks
+		instantThroughput := float64(deltaTasks) / deltaTime
+
+		// Apply exponential smoothing: 70% new value, 30% old value
+		// This prevents sharp drops to zero when no tasks complete
+		var throughput float64
+		if entry.lastThroughput == 0 {
+			throughput = instantThroughput
+		} else {
+			throughput = 0.7*instantThroughput + 0.3*entry.lastThroughput
+		}
+
+		// Update last values for next calculation
+		entry.lastCompletedTasks = stats.CompletedTasks
+		entry.lastTimestamp = now
+		entry.lastThroughput = throughput
 
 		// Worker utilization: similar calculation for worker pools
 		workerUtilization := 0.0

@@ -107,19 +107,26 @@ func main() {
 	logger := core.NewDefaultLogger()
 	logger.Info("Starting fluxor runtime...")
 
-	// Create runtime with NATS EventBus (same as all-in-one)
+	// Create runtime with embedded NATS server and NATS EventBus
 	app, err := entrypoint.NewMainVerticleWithOptions("config.json", entrypoint.MainVerticleOptions{
+		// BootstrapHook starts embedded NATS server before EventBus creation
+		BootstrapHook: entrypoint.StartEmbeddedNATS,
+		// EventBusFactory reads nats_url from config (set by BootstrapHook)
 		EventBusFactory: func(ctx context.Context, gocmd core.GoCMD, cfg map[string]any) (core.EventBus, error) {
 			natsCfg, _ := cfg["nats"].(map[string]any)
-			url, _ := natsCfg["url"].(string)
 			prefix, _ := natsCfg["prefix"].(string)
+			if prefix == "" {
+				prefix = "fluxor.demo"
+			}
+			// Read nats_url from config (set by BootstrapHook)
+			natsURL, _ := cfg["nats_url"].(string)
 			eventBus, err := core.NewClusterEventBusJetStream(ctx, gocmd, core.ClusterJetStreamConfig{
-				URL:     url,
+				URL:     natsURL,
 				Prefix:  prefix,
 				Service: "fluxor",
 			})
 			if err == nil {
-				core.Info(fmt.Sprintf("Connecting to NATS: %s (prefix: %s)", url, prefix))
+				core.Info(fmt.Sprintf("Embedded NATS started at %s (prefix: %s)", natsURL, prefix))
 			}
 			return eventBus, err
 		},

@@ -99,7 +99,7 @@ func (v *TestMetricsVerticle) Start(ctx core.FluxorContext) error {
 	// This is similar to Vert.x's executeBlocking: submit blocking tasks to worker pool
 	// ExecuteOn hides goroutine creation (goroutine runs behind the scenes)
 	v.ExecuteOn(func() {
-		ticker := time.NewTicker(500 * time.Millisecond)
+		ticker := time.NewTicker(100 * time.Millisecond)
 		defer ticker.Stop()
 
 		for {
@@ -110,7 +110,7 @@ func (v *TestMetricsVerticle) Start(ctx core.FluxorContext) error {
 				// Submit blocking task to executor (executeBlocking pattern)
 				task := concurrency.TaskFunc(func(ctx context.Context) error {
 					// Simulate blocking work (e.g., I/O, CPU-intensive task)
-					time.Sleep(50 * time.Millisecond)
+					time.Sleep(20 * time.Millisecond)
 					return nil
 				})
 				if err := v.executor.Submit(task); err != nil {

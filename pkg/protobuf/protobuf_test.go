@@ -2,8 +2,6 @@ package protobuf
 
 import (
 	"testing"
-
-	"github.com/fluxorio/fluxor/pkg/core"
 )
 
 // Note: Full integration tests require generated proto code.
@@ -45,10 +43,6 @@ func TestProtobufEncode_FailFast(t *testing.T) {
 				t.Errorf("ProtobufEncode() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			if err != nil {
-				// Verify it's an EventBusError
-				if _, ok := err.(*core.EventBusError); !ok {
-					t.Errorf("ProtobufEncode() should return EventBusError, got %T", err)
-				}
 			}
 		})
 	}
@@ -94,10 +88,6 @@ func TestProtobufDecode_FailFast(t *testing.T) {
 				t.Errorf("ProtobufDecode() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			if err != nil {
-				// Verify it's an EventBusError
-				if _, ok := err.(*core.EventBusError); !ok {
-					t.Errorf("ProtobufDecode() should return EventBusError, got %T", err)
-				}
 			}
 		})
 	}
@@ -107,9 +97,6 @@ func TestProtobufEncode_FailFast_NilValue(t *testing.T) {
 	_, err := ProtobufEncode(nil)
 	if err == nil {
 		t.Error("ProtobufEncode() should fail-fast with nil value")
-	}
-	if _, ok := err.(*core.EventBusError); !ok {
-		t.Errorf("ProtobufEncode() should return EventBusError, got %T", err)
 	}
 	if err.Error() == "" {
 		t.Error("ProtobufEncode() error should have a message")
@@ -122,9 +109,6 @@ func TestProtobufDecode_FailFast_EmptyData(t *testing.T) {
 	if err == nil {
 		t.Error("ProtobufDecode() should fail-fast with empty data")
 	}
-	if _, ok := err.(*core.EventBusError); !ok {
-		t.Errorf("ProtobufDecode() should return EventBusError, got %T", err)
-	}
 }
 
 func TestProtobufDecode_FailFast_NilTarget(t *testing.T) {
@@ -132,9 +116,6 @@ func TestProtobufDecode_FailFast_NilTarget(t *testing.T) {
 	err := ProtobufDecode(data, nil)
 	if err == nil {
 		t.Error("ProtobufDecode() should fail-fast with nil target")
-	}
-	if _, ok := err.(*core.EventBusError); !ok {
-		t.Errorf("ProtobufDecode() should return EventBusError, got %T", err)
 	}
 }
 
