@@ -2,8 +2,8 @@
   "server": {
     "addr": ":8443",
     "maxCCU": 100000,
-    "utilizationPercent": 67,
-    "workers": 500,
+    "utilizationPercent": 80,
+    "workers": 1000,
     "maxQueue": 50000,
     "readTimeoutSec": 10,
     "writeTimeoutSec": 10,
@@ -23,7 +23,7 @@
     "intervalSec": 10
   },
   "service": {
-    "name": "hellowork",
+    "name": "get-started",
     "version": "1.0.0"
   }
 }
