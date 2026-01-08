@@ -61,7 +61,8 @@ func NewProxyCache(root, upstream string, c cache.Cache, maxSize int64) (*ProxyC
 		return nil, fmt.Errorf("fail-fast: upstream URL cannot be empty")
 	}
 
-	if err := os.MkdirAll(root, 0755); err != nil {
+	// Use restrictive permissions (0750) to prevent unauthorized access
+	if err := os.MkdirAll(root, 0750); err != nil {
 		return nil, fmt.Errorf("failed to create cache directory: %w", err)
 	}
 
@@ -189,8 +190,10 @@ func (p *ProxyCache) fetchAndCache(w http.ResponseWriter, r *http.Request, modul
 
 		// Save to disk cache
 		cachePath := p.cachePath(modulePath)
-		if err := os.MkdirAll(filepath.Dir(cachePath), 0755); err == nil {
-			if err := os.WriteFile(cachePath, data, 0644); err != nil {
+		// Use restrictive permissions (0750) to prevent unauthorized access
+		if err := os.MkdirAll(filepath.Dir(cachePath), 0750); err == nil {
+			// Use restrictive permissions (0600) to prevent unauthorized access
+			if err := os.WriteFile(cachePath, data, 0600); err != nil {
 				log.Printf("ERROR writing disk cache: %v", err)
 			} else {
 				p.diskCache.Add(cachePath, int64(len(data)))

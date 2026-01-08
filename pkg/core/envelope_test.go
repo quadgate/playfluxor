@@ -262,11 +262,11 @@ func TestEnvelope_EmptyKeyAndMeta(t *testing.T) {
 
 func TestEnvelope_MetaWithEmptyValues(t *testing.T) {
 	meta := map[string]string{
-		"X-Route-Key":   "",
-		"X-User-ID":     "",
-		"X-Session-ID":  "",
-		"X-Request-ID":  "",
-		"Other-Key":     "value",
+		"X-Route-Key":  "",
+		"X-User-ID":    "",
+		"X-Session-ID": "",
+		"X-Request-ID": "",
+		"Other-Key":    "value",
 	}
 	env := NewEnvelope("test.topic", "", []byte("data"), meta)
 

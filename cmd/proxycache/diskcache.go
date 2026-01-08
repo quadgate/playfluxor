@@ -221,7 +221,8 @@ func (dc *DiskCache) Clear() error {
 		return err
 	}
 
-	err = os.MkdirAll(dc.root, 0755)
+	// Use restrictive permissions (0750) to prevent unauthorized access
+	err = os.MkdirAll(dc.root, 0750)
 	if err != nil {
 		return err
 	}

@@ -71,14 +71,13 @@ func (e *EventLoopError) Error() string {
 
 // LoopMetrics provides metrics for a single event loop
 type LoopMetrics struct {
-	LoopID         int
-	QueueLength    int64
-	DroppedMessages int64
+	LoopID            int
+	QueueLength       int64
+	DroppedMessages   int64
 	ProcessedMessages int64
-	AvgLatency     time.Duration
-	P50Latency     time.Duration
-	P95Latency     time.Duration
-	P99Latency     time.Duration
-	Throughput     float64 // messages per second
+	AvgLatency        time.Duration
+	P50Latency        time.Duration
+	P95Latency        time.Duration
+	P99Latency        time.Duration
+	Throughput        float64 // messages per second
 }
-

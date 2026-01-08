@@ -82,4 +82,3 @@ func (e *Envelope) SetMeta(key, value string) {
 	}
 	e.Meta[key] = value
 }
-

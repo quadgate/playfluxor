@@ -203,7 +203,7 @@ func TestBus_ConcurrentPublishSubscribe(t *testing.T) {
 	bus := NewBus()
 	const numGoroutines = 10
 	const messagesPerGoroutine = 10
-	
+
 	var mu sync.Mutex
 	receivedCount := 0
 	received := make(chan bool, numGoroutines*messagesPerGoroutine)
@@ -254,7 +254,7 @@ func TestBus_HandlerPanicRecovery(t *testing.T) {
 	bus := NewBus()
 	done := make(chan bool, 1)
 	panicCaught := make(chan bool, 1)
-	
+
 	// Handler that panics but recovers internally (realistic scenario)
 	// This tests that panics in one handler don't affect other handlers
 	panicHandler := func(msg any) {
@@ -266,7 +266,7 @@ func TestBus_HandlerPanicRecovery(t *testing.T) {
 		}()
 		panic("handler panic")
 	}
-	
+
 	// Normal handler
 	normalHandler := func(msg any) {
 		done <- true
@@ -285,7 +285,7 @@ func TestBus_HandlerPanicRecovery(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 		t.Error("Normal handler did not complete, panic may have affected other handlers")
 	}
-	
+
 	// Verify panic handler executed and recovered
 	select {
 	case <-panicCaught:

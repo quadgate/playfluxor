@@ -16,6 +16,7 @@ import (
 // Global logger - initialized once in main, used everywhere
 // var Log *core.MultiLogger
 var Log = core.NewDefaultLogger()
+
 func main() {
 	// Initialize global logger (console + file)
 	// consoleLog := core.NewHybridLogger("fluxor", false)

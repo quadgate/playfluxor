@@ -80,4 +80,3 @@ func StartEmbeddedNATS(ctx context.Context, cfg map[string]any) (cleanup func() 
 
 	return cleanupFn, resultMap, nil
 }
-

@@ -88,7 +88,6 @@ func (c *ComputeComponent[T]) doStop(ctx core.FluxorContext) error {
 	return nil
 }
 
-
 // Submit submits a compute job asynchronously
 // Returns immediately with a Future
 func (c *ComputeComponent[T]) Submit(ctx core.FluxorContext, key string, payload T) (*Future[T], error) {
@@ -183,4 +182,3 @@ func (v *ComputeVerticle[T]) Component() *ComputeComponent[T] {
 func (v *ComputeVerticle[T]) Stats() PoolStats {
 	return v.component.Stats()
 }
-

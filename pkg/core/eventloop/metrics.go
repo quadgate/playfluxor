@@ -101,7 +101,7 @@ func (c *eventLoopCollector) Collect(ch chan<- prometheus.Metric) {
 	stats := c.group.Stats()
 	for _, stat := range stats {
 		loopID := fmt.Sprintf("%d", stat.LoopID)
-		
+
 		ch <- prometheus.MustNewConstMetric(
 			queueLengthDesc,
 			prometheus.GaugeValue,
@@ -131,4 +131,3 @@ func (c *eventLoopCollector) Collect(ch chan<- prometheus.Metric) {
 		)
 	}
 }
-

@@ -125,8 +125,10 @@ func TestProxyCache_ServeFromCache_DiskFallback(t *testing.T) {
 	cachePath := pc.cachePath(modulePath)
 	testData := []byte("disk cache data")
 
-	os.MkdirAll(filepath.Dir(cachePath), 0755)
-	os.WriteFile(cachePath, testData, 0644)
+	// Use restrictive permissions (0750) to prevent unauthorized access
+	os.MkdirAll(filepath.Dir(cachePath), 0750)
+	// Use restrictive permissions (0600) to prevent unauthorized access
+	os.WriteFile(cachePath, testData, 0600)
 
 	req := httptest.NewRequest("GET", "/test/module", nil)
 	w := httptest.NewRecorder()

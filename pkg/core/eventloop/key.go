@@ -84,4 +84,3 @@ func ValidateKey(key string) error {
 	}
 	return nil
 }
-

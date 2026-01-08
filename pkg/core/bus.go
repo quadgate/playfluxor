@@ -38,7 +38,8 @@ func (b *SimpleBus) Publish(topic string, msg any) {
 // Both Internal Bus and NATS Bus should implement this interface
 //
 // Flow:
-//   gRPC/NATS → Envelope → Dispatcher → EventLoop (hash(key) % N) → Internal Bus → Handler
+//
+//	gRPC/NATS → Envelope → Dispatcher → EventLoop (hash(key) % N) → Internal Bus → Handler
 type Bus interface {
 	// Publish publishes an envelope to all subscribers
 	// Envelope.Key is used for EventLoopGroup routing

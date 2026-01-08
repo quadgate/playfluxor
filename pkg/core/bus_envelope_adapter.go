@@ -40,4 +40,3 @@ func (a *EventLoopGroupAdapter) DispatchEnvelope(ctx context.Context, env *Envel
 	data := EnvelopeToEventLoopData(env)
 	return a.group.DispatchEnvelope(ctx, data)
 }
-

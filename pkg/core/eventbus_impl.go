@@ -30,11 +30,11 @@ import (
 type eventBus struct {
 	consumers map[string][]*consumer
 	mu        sync.RWMutex
-	ctx       context.Context      // derived from gocmd.rootCtx via WithCancel
-	cancel    context.CancelFunc   // cancels ctx; called in Close() (redundant but defense-in-depth)
-	gocmd     GoCMD                // back-reference to GoCMD for creating FluxorContext (circular ref)
-	executor  concurrency.Executor // Executor for processing messages (hides goroutines)
-	logger    Logger               // Logger for error and debug messages
+	ctx       context.Context           // derived from gocmd.rootCtx via WithCancel
+	cancel    context.CancelFunc        // cancels ctx; called in Close() (redundant but defense-in-depth)
+	gocmd     GoCMD                     // back-reference to GoCMD for creating FluxorContext (circular ref)
+	executor  concurrency.Executor      // Executor for processing messages (hides goroutines)
+	logger    Logger                    // Logger for error and debug messages
 	loopGroup *eventloop.EventLoopGroup // EventLoopGroup for CPU-based routing (optional)
 }
 

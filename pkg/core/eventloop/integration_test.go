@@ -183,4 +183,3 @@ func TestEventLoopGroup_Backpressure(t *testing.T) {
 		t.Log("No messages dropped (queues may have had space)")
 	}
 }
-

@@ -177,4 +177,3 @@ func TestEventLoop_Stats(t *testing.T) {
 		t.Error("Expected processed messages > 0")
 	}
 }
-

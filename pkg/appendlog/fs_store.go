@@ -462,6 +462,7 @@ func segmentPath(dir string, id int) string {
 }
 
 func listSegments(dir string) ([]segInfo, error) {
+	// #nosec G304 -- dir comes from validated cfg.Dir (validated in NewFSStore via validateDirPath)
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -487,6 +488,8 @@ func listSegments(dir string) ([]segInfo, error) {
 }
 
 func scanSegmentMaxOffset(path string) (Offset, error) {
+	// #nosec G304 -- path is constructed from validated cfg.Dir and filename from directory listing
+	// using filepath.Join, preventing directory traversal
 	f, err := os.Open(path)
 	if err != nil {
 		return 0, err
@@ -521,6 +524,8 @@ func readSegmentRange(path string, from Offset, limit int) ([]Record, error) {
 	if limit <= 0 {
 		return nil, nil
 	}
+	// #nosec G304 -- path is constructed from validated cfg.Dir and filename from directory listing
+	// using filepath.Join, preventing directory traversal
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err

@@ -93,8 +93,9 @@ func DefaultTCPServerConfig(addr string) *TCPServerConfig {
 //   - Target: 100k+ connections/second for IO-bound operations (network I/O, file I/O)
 //
 // Usage:
-//   config := HighThroughputIOBoundConfig(":9000")
-//   server := tcp.NewTCPServer(gocmd, config)
+//
+//	config := HighThroughputIOBoundConfig(":9000")
+//	server := tcp.NewTCPServer(gocmd, config)
 func HighThroughputIOBoundConfig(addr string) *TCPServerConfig {
 	if addr == "" {
 		addr = ":9000"
@@ -127,8 +128,10 @@ func HighThroughputIOBoundConfig(addr string) *TCPServerConfig {
 //   - Plain TCP: 5ms (fast IO)
 //   - TLS TCP: 15ms (5ms IO + 10ms TLS overhead)
 //   - TLS handshake: +5-10ms, encryption/decryption: +1-2ms per connection
+//
 // Formula: Workers = (targetRPS * avgLatencyMs) / 1000
-//          QueueSize = targetRPS * 0.5 (buffer for 500ms of traffic)
+//
+//	QueueSize = targetRPS * 0.5 (buffer for 500ms of traffic)
 //
 // Note: For TLS/encrypted TCP, use avgLatencyMs=15 to account for TLS overhead
 func HighThroughputIOBoundConfigWithTargetRPS(addr string, targetRPS int, avgLatencyMs int) *TCPServerConfig {
@@ -186,9 +189,10 @@ func HighThroughputIOBoundConfigWithTargetRPS(addr string, targetRPS int, avgLat
 //   - Workers pinned to OS threads for CPU-bound native code
 //
 // Usage:
-//   config := CPUBoundConfig(":9000")
-//   server := tcp.NewTCPServer(gocmd, config)
-//   // In handler, use runtime.LockOSThread() for CPU-bound work
+//
+//	config := CPUBoundConfig(":9000")
+//	server := tcp.NewTCPServer(gocmd, config)
+//	// In handler, use runtime.LockOSThread() for CPU-bound work
 func CPUBoundConfig(addr string) *TCPServerConfig {
 	if addr == "" {
 		addr = ":9000"
@@ -224,13 +228,14 @@ func CPUBoundConfig(addr string) *TCPServerConfig {
 //   - TLS session resumption enabled (reduces handshake overhead)
 //
 // Usage:
-//   config := HighThroughputIOBoundTLSConfig(":9443")
-//   tlsCfg, _ := tls.LoadX509KeyPair("cert.pem", "key.pem")
-//   config.TLSConfig = &tls.Config{
-//       Certificates: []tls.Certificate{tlsCfg},
-//       SessionTicketsDisabled: false, // Enable session resumption
-//   }
-//   server := tcp.NewTCPServer(gocmd, config)
+//
+//	config := HighThroughputIOBoundTLSConfig(":9443")
+//	tlsCfg, _ := tls.LoadX509KeyPair("cert.pem", "key.pem")
+//	config.TLSConfig = &tls.Config{
+//	    Certificates: []tls.Certificate{tlsCfg},
+//	    SessionTicketsDisabled: false, // Enable session resumption
+//	}
+//	server := tcp.NewTCPServer(gocmd, config)
 func HighThroughputIOBoundTLSConfig(addr string) *TCPServerConfig {
 	if addr == "" {
 		addr = ":9443"
@@ -251,7 +256,7 @@ func HighThroughputIOBoundTLSConfig(addr string) *TCPServerConfig {
 		MaxQueue:     queueSize,
 		Workers:      workers,
 		MaxConns:     maxConns,
-		TLSConfig:    nil, // Set by caller
+		TLSConfig:    nil,              // Set by caller
 		ReadTimeout:  30 * time.Second, // Longer timeout for TLS handshake
 		WriteTimeout: 30 * time.Second,
 	}
@@ -265,16 +270,17 @@ func HighThroughputIOBoundTLSConfig(addr string) *TCPServerConfig {
 //   - TLS TCP: 15ms (5ms IO + 10ms TLS overhead)
 //
 // Usage:
-//   config := HighThroughputIOBoundTLSConfigWithTargetRPS(":9443", 100000, 15)
-//   tlsCfg, _ := tls.LoadX509KeyPair("cert.pem", "key.pem")
-//   config.TLSConfig = &tls.Config{
-//       Certificates: []tls.Certificate{tlsCfg},
-//       SessionTicketsDisabled: false, // Enable session resumption
-//       CipherSuites: []uint16{
-//           tls.TLS_AES_128_GCM_SHA256, // TLS 1.3 (fastest, hardware accelerated)
-//       },
-//   }
-//   server := tcp.NewTCPServer(gocmd, config)
+//
+//	config := HighThroughputIOBoundTLSConfigWithTargetRPS(":9443", 100000, 15)
+//	tlsCfg, _ := tls.LoadX509KeyPair("cert.pem", "key.pem")
+//	config.TLSConfig = &tls.Config{
+//	    Certificates: []tls.Certificate{tlsCfg},
+//	    SessionTicketsDisabled: false, // Enable session resumption
+//	    CipherSuites: []uint16{
+//	        tls.TLS_AES_128_GCM_SHA256, // TLS 1.3 (fastest, hardware accelerated)
+//	    },
+//	}
+//	server := tcp.NewTCPServer(gocmd, config)
 func HighThroughputIOBoundTLSConfigWithTargetRPS(addr string, targetRPS int, avgLatencyMs int) *TCPServerConfig {
 	if addr == "" {
 		addr = ":9443"
@@ -313,7 +319,7 @@ func HighThroughputIOBoundTLSConfigWithTargetRPS(addr string, targetRPS int, avg
 		MaxQueue:     queueSize,
 		Workers:      workers,
 		MaxConns:     maxConns,
-		TLSConfig:    nil, // Set by caller
+		TLSConfig:    nil,              // Set by caller
 		ReadTimeout:  30 * time.Second, // Longer timeout for TLS handshake
 		WriteTimeout: 30 * time.Second,
 	}

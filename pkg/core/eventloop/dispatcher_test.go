@@ -139,4 +139,3 @@ func TestDispatcher_Stats(t *testing.T) {
 		}
 	}
 }
-

@@ -12,8 +12,8 @@ import (
 // Job represents a compute job
 type Job[T any] struct {
 	ID      string
-	Key     string        // Routing key (for HashByKey policy)
-	Payload T             // Job payload
+	Key     string // Routing key (for HashByKey policy)
+	Payload T      // Job payload
 	Context context.Context
 	Result  chan *JobResult[T]
 	Created time.Time
@@ -24,9 +24,9 @@ type Job[T any] struct {
 // For handlers that return different types (e.g., LLM returns ChatResponse from ChatRequest),
 // we store the actual handler result in HandlerResult
 type JobResult[T any] struct {
-	Value        T           // Payload type (for type safety)
+	Value         T           // Payload type (for type safety)
 	HandlerResult interface{} // Actual result from handler (may be different type)
-	Error        error
+	Error         error
 }
 
 // Future represents an asynchronous computation result
@@ -150,7 +150,7 @@ func (w *Worker[T]) Start() error {
 				// Process job (handler accepts interface{}, payload is T)
 				startTime := time.Now()
 				result, err := w.handler(job.Context, job.Payload)
-				
+
 				// Update stats
 				atomic.AddInt64(&w.stats.ProcessedJobs, 1)
 				latency := time.Since(startTime)
@@ -234,7 +234,7 @@ type ComputePool[T any] struct {
 	running           int32
 	mu                sync.RWMutex
 	jobIDGen          int64
-	roundRobinCounter int64 // For round-robin routing
+	roundRobinCounter int64              // For round-robin routing
 	coalesceMap       map[string]*Job[T] // For CoalesceByKey policy
 	coalesceMu        sync.Mutex
 }
@@ -270,12 +270,12 @@ func DefaultConfig() Config {
 	}
 
 	return Config{
-		Workers:           0, // Auto
-		ThreadsPerWorker:  0, // Auto
-		QueueSize:         1000,
+		Workers:            0, // Auto
+		ThreadsPerWorker:   0, // Auto
+		QueueSize:          1000,
 		BackpressurePolicy: Block,
-		RoutingPolicy:     RoundRobin,
-		RouteByKey:        false,
+		RoutingPolicy:      RoundRobin,
+		RouteByKey:         false,
 	}
 }
 
@@ -530,4 +530,3 @@ func (p *ComputePool[T]) Stats() PoolStats {
 		WorkersStats: workersStats,
 	}
 }
-

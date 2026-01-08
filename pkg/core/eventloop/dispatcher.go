@@ -8,19 +8,19 @@ import (
 
 // Dispatcher routes events to event loops based on routing key
 type Dispatcher struct {
-	loops     []*EventLoop
-	numLoops  int
-	extractor KeyExtractor
-	mu        sync.RWMutex
+	loops             []*EventLoop
+	numLoops          int
+	extractor         KeyExtractor
+	mu                sync.RWMutex
 	roundRobinCounter uint64 // For fallback when no key
 }
 
 // EnvelopeData represents envelope data for routing (to avoid import cycle)
 type EnvelopeData struct {
-	Topic  string
-	Key    string
-	Data   []byte
-	Meta   map[string]string
+	Topic string
+	Key   string
+	Data  []byte
+	Meta  map[string]string
 }
 
 // GetRoutingKey extracts routing key from envelope data
@@ -182,4 +182,3 @@ func (d *Dispatcher) Close() error {
 	}
 	return firstErr
 }
-

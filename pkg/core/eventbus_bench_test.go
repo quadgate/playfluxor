@@ -442,4 +442,3 @@ func BenchmarkEventBus_EndToEnd_JSON(b *testing.B) {
 		}
 	}
 }
-

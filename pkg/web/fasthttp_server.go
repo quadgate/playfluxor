@@ -186,11 +186,11 @@ func (c *TLSConfig) BuildTLSConfig() (*tls.Config, error) {
 		PreferServerCipherSuites: c.PreferServerCipherSuites,
 		ClientAuth:               c.ClientAuth,
 		InsecureSkipVerify:       c.InsecureSkipVerify,
-		
+
 		// Performance optimizations for high-throughput TLS
 		// Session tickets: Enabled by default in Go (SessionTicketsDisabled = false)
 		// This allows TLS session resumption, reducing handshake overhead
-		
+
 		// Client session cache: Enable for session resumption (TLS 1.2)
 		// Default: nil (no cache) - we'll use default for now
 		// For high-throughput, consider: ClientSessionCache: tls.NewLRUClientSessionCache(1000)
@@ -203,7 +203,7 @@ func (c *TLSConfig) BuildTLSConfig() (*tls.Config, error) {
 	if tlsConfig.MaxVersion == 0 {
 		tlsConfig.MaxVersion = tls.VersionTLS13
 	}
-	
+
 	// Performance: Prefer TLS 1.3 (faster handshake, better performance)
 	// TLS 1.3 uses 1-RTT handshake vs 2-RTT in TLS 1.2
 	// Go's crypto/tls automatically uses TLS 1.3 when both client and server support it
@@ -314,8 +314,9 @@ func CCUBasedConfigWithUtilization(addr string, maxCCU int, utilizationPercent i
 //   - Target: 100k+ RPS for IO-bound operations (HTTP, DB, file I/O)
 //
 // Usage:
-//   config := HighThroughputIOBoundConfig(":8080")
-//   server := web.NewFastHTTPServer(gocmd, config)
+//
+//	config := HighThroughputIOBoundConfig(":8080")
+//	server := web.NewFastHTTPServer(gocmd, config)
 func HighThroughputIOBoundConfig(addr string) *FastHTTPServerConfig {
 	// For IO-bound: Workers can be much higher than CPU cores
 	// CPU idle during I/O → many goroutines OK
@@ -346,8 +347,10 @@ func HighThroughputIOBoundConfig(addr string) *FastHTTPServerConfig {
 //   - HTTP: 10ms (fast IO)
 //   - HTTPS: 20ms (10ms IO + 10ms TLS overhead)
 //   - TLS handshake: +5-10ms, encryption/decryption: +1-2ms per request
+//
 // Formula: Workers = (targetRPS * avgLatencyMs) / 1000
-//          QueueSize = targetRPS * 0.5 (buffer for 500ms of traffic)
+//
+//	QueueSize = targetRPS * 0.5 (buffer for 500ms of traffic)
 //
 // Note: For TLS/HTTPS, use avgLatencyMs=20 to account for TLS overhead
 func HighThroughputIOBoundConfigWithTargetRPS(addr string, targetRPS int, avgLatencyMs int) *FastHTTPServerConfig {
@@ -587,16 +590,17 @@ func (s *FastHTTPServer) FastRouter() *FastRouter {
 //   - Request statistics
 //
 // Usage:
-//   server := web.NewFastHTTPServer(gocmd, config)
-//   server.RegisterMetricsEndpoint()  // Adds GET /metrics
+//
+//	server := web.NewFastHTTPServer(gocmd, config)
+//	server.RegisterMetricsEndpoint()  // Adds GET /metrics
 func (s *FastHTTPServer) RegisterMetricsEndpoint() {
 	s.router.GETFast("/metrics", func(ctx *FastRequestContext) error {
 		metrics := s.Metrics()
-		
+
 		// Calculate RPS (requests per second) if available
 		// Note: This is a snapshot, not a rate calculation
 		// For actual RPS, use time-based metrics collection
-		
+
 		response := map[string]interface{}{
 			"queue": map[string]interface{}{
 				"queued":      metrics.QueuedRequests,
@@ -616,12 +620,12 @@ func (s *FastHTTPServer) RegisterMetricsEndpoint() {
 				"rejected":   metrics.RejectedRequests,
 			},
 			"bottleneck_indicators": map[string]interface{}{
-				"queue_full":        metrics.QueueUtilization > 90.0,
+				"queue_full":         metrics.QueueUtilization > 90.0,
 				"rejecting_requests": metrics.RejectedRequests > 0,
 				"high_ccu":           metrics.CCUUtilization > 90.0,
 			},
 		}
-		
+
 		return ctx.JSON(fasthttp.StatusOK, response)
 	})
 }
@@ -728,8 +732,8 @@ func (s *FastHTTPServer) handleRequest(ctx *fasthttp.RequestCtx) {
 			}
 			s.Logger().Error(fmt.Sprintf("handler panic (request_id=%s): %v", requestID, r))
 			response := map[string]interface{}{
-				"error":     "handler_panic",
-				"message":   "Request handler failed",
+				"error":      "handler_panic",
+				"message":    "Request handler failed",
 				"request_id": requestID,
 			}
 			jsonData, err := core.JSONEncode(response)

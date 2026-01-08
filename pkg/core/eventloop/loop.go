@@ -159,15 +159,14 @@ func (l *EventLoop) Stats() LoopMetrics {
 	}
 
 	return LoopMetrics{
-		LoopID:          l.id,
-		QueueLength:     atomic.LoadInt64(&l.metrics.QueueLength),
-		DroppedMessages: atomic.LoadInt64(&l.metrics.DroppedMessages),
+		LoopID:            l.id,
+		QueueLength:       atomic.LoadInt64(&l.metrics.QueueLength),
+		DroppedMessages:   atomic.LoadInt64(&l.metrics.DroppedMessages),
 		ProcessedMessages: atomic.LoadInt64(&l.metrics.ProcessedMessages),
-		AvgLatency:      time.Duration(atomic.LoadInt64((*int64)(&l.metrics.AvgLatency))),
-		P50Latency:     l.metrics.P50Latency,
-		P95Latency:     l.metrics.P95Latency,
-		P99Latency:     l.metrics.P99Latency,
-		Throughput:     l.metrics.Throughput,
+		AvgLatency:        time.Duration(atomic.LoadInt64((*int64)(&l.metrics.AvgLatency))),
+		P50Latency:        l.metrics.P50Latency,
+		P95Latency:        l.metrics.P95Latency,
+		P99Latency:        l.metrics.P99Latency,
+		Throughput:        l.metrics.Throughput,
 	}
 }
-

@@ -105,6 +105,7 @@ func collectMetrics(endpoint, format, outputFile string) error {
 		}
 
 		var err error
+		// #nosec G304 -- path is validated by validateOutputPath() to prevent directory traversal attacks
 		output, err = os.Create(outputFile)
 		if err != nil {
 			return fmt.Errorf("failed to create output file: %w", err)

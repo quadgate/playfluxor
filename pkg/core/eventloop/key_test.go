@@ -15,42 +15,42 @@ func TestDefaultKeyExtractor(t *testing.T) {
 		{
 			name:     "X-Route-Key priority",
 			headers:  map[string]string{"X-Route-Key": "route-123", "X-User-ID": "user-456"},
-			address:   "test.address",
+			address:  "test.address",
 			body:     nil,
 			expected: "route-123",
 		},
 		{
 			name:     "X-User-ID fallback",
 			headers:  map[string]string{"X-User-ID": "user-456"},
-			address:   "test.address",
+			address:  "test.address",
 			body:     nil,
 			expected: "user-456",
 		},
 		{
 			name:     "X-Session-ID fallback",
 			headers:  map[string]string{"X-Session-ID": "session-789"},
-			address:   "test.address",
+			address:  "test.address",
 			body:     nil,
 			expected: "session-789",
 		},
 		{
 			name:     "X-Request-ID fallback",
 			headers:  map[string]string{"X-Request-ID": "req-abc"},
-			address:   "test.address",
+			address:  "test.address",
 			body:     nil,
 			expected: "req-abc",
 		},
 		{
 			name:     "No headers",
 			headers:  nil,
-			address:   "test.address",
+			address:  "test.address",
 			body:     nil,
 			expected: "",
 		},
 		{
 			name:     "Empty headers",
 			headers:  map[string]string{},
-			address:   "test.address",
+			address:  "test.address",
 			body:     nil,
 			expected: "",
 		},
@@ -166,4 +166,3 @@ func TestExtractRouteKey(t *testing.T) {
 		t.Errorf("Expected 'custom-key', got %q", key)
 	}
 }
-

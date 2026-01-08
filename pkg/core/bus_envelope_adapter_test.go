@@ -269,4 +269,3 @@ func TestEventLoopGroupAdapter_ImplementsDispatcherInterface(t *testing.T) {
 	// Verify that EventLoopGroupAdapter implements DispatcherInterface
 	var _ DispatcherInterface = (*EventLoopGroupAdapter)(nil)
 }
-

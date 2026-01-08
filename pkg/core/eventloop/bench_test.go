@@ -86,8 +86,8 @@ func BenchmarkHashKey(b *testing.B) {
 
 func BenchmarkDefaultKeyExtractor(b *testing.B) {
 	headers := map[string]string{
-		"X-Route-Key": "route-123",
-		"X-User-ID":   "user-456",
+		"X-Route-Key":  "route-123",
+		"X-User-ID":    "user-456",
 		"X-Session-ID": "session-789",
 	}
 
@@ -96,4 +96,3 @@ func BenchmarkDefaultKeyExtractor(b *testing.B) {
 		_ = DefaultKeyExtractor(headers, "test.address", nil)
 	}
 }
-

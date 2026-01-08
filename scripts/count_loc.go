@@ -57,21 +57,21 @@ type PackageStats struct {
 }
 
 type ProjectStats struct {
-	Languages      map[string]*Stats
-	Packages       map[string]*PackageStats
-	TopFiles       []FileInfo
-	TotalFiles     int
-	TotalLines     int
-	CodeLines      int
-	TestFiles      int
-	TestLines      int
-	GoCodeFiles    int
-	GoCodeLines    int
-	GoTestFiles    int
-	GoTestLines    int
-	GoCoverage     float64
-	Complexity     ComplexityStats
-	Duration       time.Duration
+	Languages   map[string]*Stats
+	Packages    map[string]*PackageStats
+	TopFiles    []FileInfo
+	TotalFiles  int
+	TotalLines  int
+	CodeLines   int
+	TestFiles   int
+	TestLines   int
+	GoCodeFiles int
+	GoCodeLines int
+	GoTestFiles int
+	GoTestLines int
+	GoCoverage  float64
+	Complexity  ComplexityStats
+	Duration    time.Duration
 }
 
 type ComplexityStats struct {
@@ -99,13 +99,13 @@ var (
 
 func main() {
 	var (
-		outputJSON   = flag.Bool("json", false, "Output in JSON format")
-		outputHTML   = flag.Bool("html", false, "Output in HTML format")
-		outputMarkdown = flag.Bool("md", false, "Output in Markdown format")
-		outputFile   = flag.String("output", "statistic.log", "Output file path")
-		excludeTests = flag.Bool("no-tests", false, "Exclude test files")
+		outputJSON      = flag.Bool("json", false, "Output in JSON format")
+		outputHTML      = flag.Bool("html", false, "Output in HTML format")
+		outputMarkdown  = flag.Bool("md", false, "Output in Markdown format")
+		outputFile      = flag.String("output", "statistic.log", "Output file path")
+		excludeTests    = flag.Bool("no-tests", false, "Exclude test files")
 		includeCoverage = flag.Bool("coverage", true, "Include test coverage from go test")
-		topFiles    = flag.Int("top", 10, "Number of top files to show")
+		topFiles        = flag.Int("top", 10, "Number of top files to show")
 	)
 	flag.Parse()
 
@@ -250,30 +250,30 @@ func main() {
 
 	// Support multiple output formats
 	outputs := []struct {
-		format string
+		format   string
 		generate func(*ProjectStats) string
-		ext string
+		ext      string
 	}{}
 
 	if *outputJSON {
 		outputs = append(outputs, struct {
-			format string
+			format   string
 			generate func(*ProjectStats) string
-			ext string
+			ext      string
 		}{"JSON", generateJSON, ".json"})
 	}
 	if *outputHTML {
 		outputs = append(outputs, struct {
-			format string
+			format   string
 			generate func(*ProjectStats) string
-			ext string
+			ext      string
 		}{"HTML", generateHTML, ".html"})
 	}
 	if *outputMarkdown {
 		outputs = append(outputs, struct {
-			format string
+			format   string
 			generate func(*ProjectStats) string
-			ext string
+			ext      string
 		}{"Markdown", generateMarkdown, ".md"})
 	}
 

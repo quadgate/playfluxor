@@ -141,10 +141,10 @@ func (v *HelloHTTPSVerticle) Start(ctx core.FluxorContext) error {
 	// Create server and router
 	v.server = web.NewFastHTTPServer(gocmd, serverCfg)
 	v.router = v.server.FastRouter()
-	
+
 	// Register built-in metrics endpoint (in addition to custom /metrics)
 	v.server.RegisterMetricsEndpoint()
-	
+
 	v.registerRoutes()
 
 	// Log configuration

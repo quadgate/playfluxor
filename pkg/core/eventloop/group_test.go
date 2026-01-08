@@ -128,4 +128,3 @@ func TestEventLoopGroup_Close(t *testing.T) {
 		t.Error("Expected error when dispatching after close")
 	}
 }
-

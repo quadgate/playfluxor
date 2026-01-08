@@ -76,4 +76,3 @@ func (g *EventLoopGroup) Close() error {
 	g.cancel()
 	return g.dispatcher.Close()
 }
-
