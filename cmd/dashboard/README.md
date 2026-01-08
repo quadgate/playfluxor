@@ -1,10 +1,10 @@
-# Dashboard Example
+# Dashboard
 
 A simple Fluxor application that demonstrates how to use the reusable `DashboardVerticle` to add dashboard functionality to any application.
 
 ## Overview
 
-This example shows how to:
+This shows how to:
 1. Deploy the reusable `DashboardVerticle` into your application
 2. Register executors for metrics collection using helper functions
 3. View real-time metrics in the dashboard
@@ -12,19 +12,19 @@ This example shows how to:
 ## Building
 
 ```bash
-go build -o dashboard-example ./cmd/dashboard-example
+go build -o dashboard ./cmd/dashboard
 ```
 
 Or from the project root:
 
 ```bash
-go build -o bin/dashboard-example ./cmd/dashboard-example
+go build -o bin/dashboard ./cmd/dashboard
 ```
 
 ## Running
 
 ```bash
-./dashboard-example
+./dashboard
 ```
 
 The application will start an HTTP server on port 8080.

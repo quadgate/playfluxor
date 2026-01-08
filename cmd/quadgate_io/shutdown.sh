@@ -1,5 +1,5 @@
 #!/bin/bash
-# Shutdown script for Fluxor get-started server
+# Shutdown script for Fluxor quadgate_io server
 # Gracefully stops the server by sending SIGTERM, then SIGKILL if needed
 
 set -e
@@ -11,7 +11,7 @@ YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 # Default values
-PID_FILE="${PID_FILE:-/tmp/get-started.pid}"
+PID_FILE="${PID_FILE:-/tmp/quadgate_io.pid}"
 TIMEOUT="${SHUTDOWN_TIMEOUT:-10}"
 FORCE_KILL_TIMEOUT="${FORCE_KILL_TIMEOUT:-5}"
 
@@ -50,7 +50,7 @@ find_server_pid() {
     fi
     
     # Try to find by process name
-    pid=$(pgrep -f "get-started" 2>/dev/null | head -n 1)
+    pid=$(pgrep -f "quadgate_io" 2>/dev/null | head -n 1)
     if [ -n "$pid" ]; then
         echo "$pid"
         return 0
@@ -128,7 +128,7 @@ shutdown_server() {
 # Main execution
 main() {
     echo "============================================================"
-    echo "  Fluxor Get-Started Server Shutdown"
+    echo "  Fluxor Quadgate_io Server Shutdown"
     echo "============================================================"
     
     # Find server PID
@@ -139,7 +139,7 @@ main() {
         echo ""
         echo "Tried to find server by:"
         echo "  - PID file: $PID_FILE"
-        echo "  - Process name: get-started"
+        echo "  - Process name: quadgate_io"
         echo "  - Port 8080"
         exit 0
     fi
@@ -161,7 +161,7 @@ case "${1:-}" in
         echo ""
         echo "Options:"
         echo "  -h, --help              Show this help message"
-        echo "  -p, --pid-file FILE     Specify PID file path (default: /tmp/get-started.pid)"
+        echo "  -p, --pid-file FILE     Specify PID file path (default: /tmp/quadgate_io.pid)"
         echo "  -t, --timeout SECONDS   Graceful shutdown timeout (default: 10)"
         echo "  -f, --force-timeout SECONDS  Force kill timeout (default: 5)"
         echo ""
@@ -172,7 +172,7 @@ case "${1:-}" in
         echo ""
         echo "Examples:"
         echo "  $0                      # Shutdown using default settings"
-        echo "  $0 -p /var/run/get-started.pid  # Use custom PID file"
+        echo "  $0 -p /var/run/quadgate_io.pid  # Use custom PID file"
         echo "  SHUTDOWN_TIMEOUT=15 $0  # Use 15 second timeout"
         exit 0
         ;;

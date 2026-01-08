@@ -19,12 +19,12 @@ func TestDefaultConfig(t *testing.T) {
 		t.Errorf("expected addr :8443, got %s", cfg.Server.Addr)
 	}
 
-	if cfg.Server.Workers != 500 {
-		t.Errorf("expected 500 workers, got %d", cfg.Server.Workers)
+	if cfg.Server.Workers != 1000 {
+		t.Errorf("expected 1000 workers, got %d", cfg.Server.Workers)
 	}
 
-	if cfg.Service.Name != "get-started" {
-		t.Errorf("expected service name 'get-started', got %s", cfg.Service.Name)
+	if cfg.Service.Name != "quadgate_io" {
+		t.Errorf("expected service name 'quadgate_io', got %s", cfg.Service.Name)
 	}
 
 	if cfg.TLS.Enabled != false {
@@ -40,7 +40,7 @@ func TestLoadConfig(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if cfg.Service.Name != "get-started" {
+	if cfg.Service.Name != "quadgate_io" {
 		t.Errorf("expected default config, got %s", cfg.Service.Name)
 	}
 
@@ -77,7 +77,7 @@ func TestNewHelloHTTPSVerticle(t *testing.T) {
 func TestHealthResponse(t *testing.T) {
 	response := map[string]interface{}{
 		"status":    "healthy",
-		"service":   "get-started",
+		"service":   "quadgate_io",
 		"version":   "1.0.0",
 		"uptime":    "1s",
 		"timestamp": time.Now().UTC().Format(time.RFC3339),
@@ -123,7 +123,7 @@ func BenchmarkHealthHandler(b *testing.B) {
 	handler := func(ctx *fasthttp.RequestCtx) {
 		response := map[string]interface{}{
 			"status":  "healthy",
-			"service": "get-started",
+			"service": "quadgate_io",
 		}
 		data, _ := json.Marshal(response)
 		ctx.SetContentType("application/json")
@@ -172,7 +172,7 @@ func setupTestServer(t *testing.T) *httptest.Server {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":  "healthy",
-			"service": "get-started",
+			"service": "quadgate_io",
 		})
 	})
 

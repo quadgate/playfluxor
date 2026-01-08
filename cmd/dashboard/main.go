@@ -89,7 +89,7 @@ func (v *TestMetricsVerticle) Start(ctx core.FluxorContext) error {
 	// Create executor with automatic metrics registration using helper function
 	v.executor = concurrency.NewExecutorWithMetrics(
 		ctx.GoCMD().Context(),
-		"dashboard-example-executor", // ID for metrics
+		"dashboard-executor", // ID for metrics
 		executorConfig,
 	)
 
@@ -137,7 +137,7 @@ func (v *TestMetricsVerticle) Stop(ctx core.FluxorContext) error {
 		if err := v.executor.Shutdown(shutdownCtx); err != nil {
 			logger.Error("Error shutting down executor: " + err.Error())
 		}
-		concurrency.UnregisterExecutor("dashboard-example-executor")
+		concurrency.UnregisterExecutor("dashboard-executor")
 		v.executor = nil
 	}
 

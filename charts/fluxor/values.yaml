@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/quadgatefoundation/fluxor-enterprise
+  repository: ghcr.io/quadgate/io/fluxor
   pullPolicy: IfNotPresent
   tag: "" # defaults to Chart.appVersion when empty
 
@@ -31,7 +31,7 @@ ingress:
   className: ""
   annotations: {}
   hosts:
-    - host: chart-example.local
+    - host: chart-host.local
       paths:
         - path: /
           pathType: Prefix

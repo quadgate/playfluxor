@@ -1,13 +1,13 @@
 #!/bin/bash
-# Install systemd service for get-started
+# Install systemd service for quadgate_io
 # Usage: ./install-service.sh <remote_host> [remote_user] [service_path]
 
 set -e
 
 # Configuration
-SERVICE_NAME="fluxor-get-started"
-SERVICE_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fluxor-get-started.service"
-BINARY_PATH="/opt/fluxor/get-started"
+SERVICE_NAME="fluxor-quadgate_io"
+SERVICE_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fluxor-quadgate_io.service"
+BINARY_PATH="/opt/fluxor/quadgate_io"
 CONFIG_PATH="/opt/fluxor/config.json"
 REMOTE_USER="${2:-root}"
 REMOTE_HOST="${1:-localhost}"

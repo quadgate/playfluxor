@@ -1,5 +1,5 @@
 #!/bin/bash
-# chaotest.sh - Simple test script for get-started server
+# chaotest.sh - Simple test script for quadgate_io server
 
 set -e
 

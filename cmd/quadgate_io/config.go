@@ -25,19 +25,19 @@ type ServerConfig struct {
 	// - "high-throughput": Use HighThroughputIOBoundConfig (2000 workers, 50k queue)
 	// - "target-rps": Use HighThroughputIOBoundConfigWithTargetRPS (calculate from TargetRPS and AvgLatencyMs)
 	// - "custom": Use values from config file
-	ConfigMode          string `json:"configMode"`          // Configuration mode
-	TargetRPS          int    `json:"targetRPS"`           // Target RPS (for target-rps mode)
-	AvgLatencyMs       int    `json:"avgLatencyMs"`        // Average latency in ms (for target-rps mode)
-	Addr               string `json:"addr"`                // Server address (e.g., ":443")
-	MaxCCU             int    `json:"maxCCU"`               // Maximum concurrent users
-	UtilizationPercent int    `json:"utilizationPercent"`   // Target utilization (67% recommended)
-	Workers            int    `json:"workers"`              // Number of worker goroutines (for custom mode)
-	MaxQueue           int    `json:"maxQueue"`             // Maximum queue size (for custom mode)
-	ReadTimeoutSec     int    `json:"readTimeoutSec"`       // Read timeout in seconds
-	WriteTimeoutSec    int    `json:"writeTimeoutSec"`      // Write timeout in seconds
-	MaxConns           int    `json:"maxConns"`              // Maximum connections
-	ReadBufferSize     int    `json:"readBufferSize"`       // Read buffer size
-	WriteBufferSize    int    `json:"writeBufferSize"`      // Write buffer size
+	ConfigMode         string `json:"configMode"`         // Configuration mode
+	TargetRPS          int    `json:"targetRPS"`          // Target RPS (for target-rps mode)
+	AvgLatencyMs       int    `json:"avgLatencyMs"`       // Average latency in ms (for target-rps mode)
+	Addr               string `json:"addr"`               // Server address (e.g., ":443")
+	MaxCCU             int    `json:"maxCCU"`             // Maximum concurrent users
+	UtilizationPercent int    `json:"utilizationPercent"` // Target utilization (67% recommended)
+	Workers            int    `json:"workers"`            // Number of worker goroutines (for custom mode)
+	MaxQueue           int    `json:"maxQueue"`           // Maximum queue size (for custom mode)
+	ReadTimeoutSec     int    `json:"readTimeoutSec"`     // Read timeout in seconds
+	WriteTimeoutSec    int    `json:"writeTimeoutSec"`    // Write timeout in seconds
+	MaxConns           int    `json:"maxConns"`           // Maximum connections
+	ReadBufferSize     int    `json:"readBufferSize"`     // Read buffer size
+	WriteBufferSize    int    `json:"writeBufferSize"`    // Write buffer size
 }
 
 // TLSConfig holds TLS configuration
@@ -87,7 +87,7 @@ func DefaultConfig() *AppConfig {
 			IntervalSec: 10,
 		},
 		Service: ServiceConfig{
-			Name:    "get-started",
+			Name:    "quadgate_io",
 			Version: "1.0.0",
 		},
 	}

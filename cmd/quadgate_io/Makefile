@@ -1,7 +1,7 @@
-# Makefile for get-started deployment
+# Makefile for quadgate_io deployment
 .PHONY: build deploy deploy-service manage-service clean help
 
-BINARY_NAME=get-started
+BINARY_NAME=quadgate_io
 BUILD_DIR=$(CURDIR)
 REMOTE_HOST?=localhost
 REMOTE_USER?=root
@@ -9,7 +9,7 @@ REMOTE_PATH?=/opt/fluxor
 SERVICE_CMD?=status
 
 help:
-	@echo "Get-Started Deployment & Service Management"
+	@echo "Quadgate_io Deployment & Service Management"
 	@echo ""
 	@echo "Build Commands:"
 	@echo "  make build                         - Build binary locally"
