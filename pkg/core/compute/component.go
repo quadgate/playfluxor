@@ -3,6 +3,7 @@ package compute
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/fluxorio/fluxor/pkg/core"
 )
@@ -14,6 +15,9 @@ type ComputeComponent[T any] struct {
 	pool    *ComputePool[T]
 	config  Config
 	handler func(context.Context, T) (interface{}, error)
+	// Override state management (Go doesn't support method overriding)
+	mu      sync.RWMutex
+	started bool
 }
 
 // NewComputeComponent creates a new compute component
