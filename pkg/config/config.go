@@ -74,8 +74,62 @@ import (
 // BaseConfig Types
 // ============================================================================
 
-// BaseConfig provides a Java-style abstract base class for configuration
-// Applications can extend this to add custom configuration sections
+// BaseConfig provides a Java-style abstract base class for configuration.
+// Applications can embed this struct to inherit common configuration features
+// like service name, server settings, profile, and environment.
+//
+// Usage Example:
+//
+//	package mypackage
+//
+//	import "github.com/fluxorio/fluxor/pkg/config"
+//
+//	type Config struct {
+//	    // Embed BaseConfig to inherit common fields
+//	    config.BaseConfig
+//
+//	    // Add your custom configuration fields
+//	    DatabaseURL string `json:"databaseURL"`
+//	    APIKey      string `json:"apiKey"`
+//	}
+//
+//	func DefaultConfig() Config {
+//	    return Config{
+//	        BaseConfig: *config.NewBaseConfig(),
+//	        DatabaseURL: "postgres://localhost/db",
+//	        APIKey:      "",
+//	    }
+//	}
+//
+//	func (c *Config) Validate() error {
+//	    // Validate BaseConfig first
+//	    baseValidators := c.BaseConfig.GetValidators()
+//	    for _, validator := range baseValidators {
+//	        if err := validator.Validate(c); err != nil {
+//	            return err
+//	        }
+//	    }
+//
+//	    // Validate your custom fields
+//	    if c.DatabaseURL == "" {
+//	        return fmt.Errorf("database URL is required")
+//	    }
+//	    return nil
+//	}
+//
+//	// Load from file (BaseConfig supports YAML/JSON)
+//	var cfg Config
+//	if err := config.Load("config.yaml", &cfg); err != nil {
+//	    log.Fatal(err)
+//	}
+//
+//	// Access BaseConfig fields
+//	fmt.Println(cfg.Service.Name)      // Service name
+//	fmt.Println(cfg.Server.Addr)       // Server address
+//	fmt.Println(cfg.Profile)           // Configuration profile
+//	fmt.Println(cfg.Environment)       // Environment name
+//
+// See pkg/cloud/aws/config.go for a real-world example of using BaseConfig.
 type BaseConfig struct {
 	// Common configuration sections (can be overridden)
 	Service ServiceConfig `config:"service"`
