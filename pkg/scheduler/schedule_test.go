@@ -281,12 +281,21 @@ func TestScheduler_IntervalExecution(t *testing.T) {
 		t.Fatalf("Start failed: %v", err)
 	}
 
-	// Wait for multiple executions (scheduler checks every second)
-	time.Sleep(3500 * time.Millisecond)
+	// Wait deterministically for multiple executions.
+	// The scheduler checks on a 1s cadence, so use a generous deadline to avoid flakiness.
+	deadline := time.After(6 * time.Second)
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
 
-	execCount := task.GetExecCount()
-	if execCount < 3 {
-		t.Errorf("expected at least 3 executions, got %d", execCount)
+	for {
+		if task.GetExecCount() >= 3 {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("expected at least 3 executions, got %d", task.GetExecCount())
+		case <-ticker.C:
+		}
 	}
 
 	scheduler.Stop()

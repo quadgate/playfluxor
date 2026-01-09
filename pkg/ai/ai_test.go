@@ -2,6 +2,9 @@ package ai
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
@@ -98,9 +101,29 @@ func TestAIClient_ChatRequest(t *testing.T) {
 }
 
 func TestAIClient_ChatRequest_Validation(t *testing.T) {
+	var calls atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+
+		// Match OpenAI-compatible chat endpoint used by the client.
+		if r.Method != http.MethodPost || r.URL.Path != "/chat/completions" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"message":"not found"}}`))
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"id":"test","model":"gpt-3.5-turbo","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+	}))
+	defer srv.Close()
+
 	config := Config{
 		Provider: ProviderOpenAI,
 		APIKey:   "test-key",
+		BaseURL:  srv.URL,
+		Model:    "gpt-3.5-turbo",
 	}
 
 	client, err := NewClient(config)
@@ -109,21 +132,24 @@ func TestAIClient_ChatRequest_Validation(t *testing.T) {
 	}
 
 	tests := []struct {
-		name    string
-		req     *ChatRequest
-		wantErr bool
+		name           string
+		req            *ChatRequest
+		wantErr        bool
+		wantCallsDelta int64
 	}{
 		{
-			name:    "nil request",
-			req:     nil,
-			wantErr: true,
+			name:           "nil request",
+			req:            nil,
+			wantErr:        true,
+			wantCallsDelta: 0,
 		},
 		{
 			name: "empty messages",
 			req: &ChatRequest{
 				Messages: []Message{},
 			},
-			wantErr: true,
+			wantErr:        true,
+			wantCallsDelta: 0,
 		},
 		{
 			name: "valid request",
@@ -135,15 +161,21 @@ func TestAIClient_ChatRequest_Validation(t *testing.T) {
 					},
 				},
 			},
-			wantErr: false,
+			wantErr:        false,
+			wantCallsDelta: 1,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			before := calls.Load()
 			_, err := client.Chat(context.Background(), tt.req)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Chat() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			after := calls.Load()
+			if (after - before) != tt.wantCallsDelta {
+				t.Errorf("unexpected API calls: delta=%d, want %d", after-before, tt.wantCallsDelta)
 			}
 		})
 	}
