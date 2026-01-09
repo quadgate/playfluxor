@@ -1,4 +1,4 @@
-package github
+package githubv1
 
 import (
 	"context"
@@ -8,23 +8,24 @@ import (
 	"github.com/fluxorio/fluxor/pkg/core"
 )
 
-// GitHubComponent provides a minimal GitHub connector implementation scaffold.
-type GitHubComponent struct {
+// GitHubV1Component provides a minimal GitHub connector implementation scaffold.
+// Kept as "v1" to avoid clashing with the upstream github connector.
+type GitHubV1Component struct {
 	*core.BaseComponent
 	config  Config
 	mu      sync.RWMutex
 	started bool
 }
 
-// NewGitHubComponent creates a new GitHub connector component.
-func NewGitHubComponent(config Config) *GitHubComponent {
-	return &GitHubComponent{
-		BaseComponent: core.NewBaseComponent("github"),
+// NewGitHubV1Component creates a new GitHub v1 connector component.
+func NewGitHubV1Component(config Config) *GitHubV1Component {
+	return &GitHubV1Component{
+		BaseComponent: core.NewBaseComponent("githubv1"),
 		config:        config,
 	}
 }
 
-func (c *GitHubComponent) Start(ctx core.FluxorContext) error {
+func (c *GitHubV1Component) Start(ctx core.FluxorContext) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -42,7 +43,7 @@ func (c *GitHubComponent) Start(ctx core.FluxorContext) error {
 	return nil
 }
 
-func (c *GitHubComponent) Stop(ctx core.FluxorContext) error {
+func (c *GitHubV1Component) Stop(ctx core.FluxorContext) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.started {
@@ -52,41 +53,41 @@ func (c *GitHubComponent) Stop(ctx core.FluxorContext) error {
 	return nil
 }
 
-func (c *GitHubComponent) IsStarted() bool {
+func (c *GitHubV1Component) IsStarted() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.started
 }
 
-func (c *GitHubComponent) Name() string { return "github" }
+func (c *GitHubV1Component) Name() string { return "githubv1" }
 
-func (c *GitHubComponent) Type() connectors.ConnectorType { return connectors.TypeAPI }
+func (c *GitHubV1Component) Type() connectors.ConnectorType { return connectors.TypeAPI }
 
-func (c *GitHubComponent) Version() string { return "0.1.0" }
+func (c *GitHubV1Component) Version() string { return "0.1.0" }
 
-func (c *GitHubComponent) IsHealthy(_ context.Context) (bool, error) {
+func (c *GitHubV1Component) IsHealthy(_ context.Context) (bool, error) {
 	if !c.IsStarted() {
-		return false, &core.EventBusError{Code: "NOT_STARTED", Message: "GitHub component is not started"}
+		return false, &core.EventBusError{Code: "NOT_STARTED", Message: "GitHub v1 component is not started"}
 	}
 	return true, nil
 }
 
-func (c *GitHubComponent) GetMetadata() connectors.ConnectorMetadata {
+func (c *GitHubV1Component) GetMetadata() connectors.ConnectorMetadata {
 	return connectors.ConnectorMetadata{
-		Name:        "github",
-		DisplayName: "GitHub",
-		Description: "GitHub connector scaffold (repos, issues, PRs, webhooks)",
+		Name:        "githubv1",
+		DisplayName: "GitHub (v1 scaffold)",
+		Description: "GitHub connector scaffold (legacy/dev version)",
 		Version:     c.Version(),
 		Type:        connectors.TypeAPI,
 		Author:      "Fluxor Team",
-		DocsURL:     "https://github.com/fluxorio/fluxor/tree/main/pkg/connectors/github",
+		DocsURL:     "https://github.com/fluxorio/fluxor/tree/main/pkg/connectors/githubv1",
 		Capabilities: []connectors.Capability{
 			{Name: "read", Description: "Read repos, issues, pull requests", Enabled: true},
 			{Name: "write", Description: "Create/update issues and PR comments", Enabled: false},
 			{Name: "webhook", Description: "Receive webhook events", Enabled: false},
 		},
 		AuthMethods: []string{"token", "oauth", "app"},
-		Tags:        []string{"api", "devtools", "git"},
+		Tags:        []string{"api", "devtools", "git", "legacy"},
 	}
 }
 

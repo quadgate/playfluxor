@@ -1,4 +1,4 @@
-package github
+package githubv1
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 	"github.com/fluxorio/fluxor/pkg/config"
 )
 
-// Config represents GitHub connector configuration.
+// Config represents GitHub connector configuration (v1 scaffold).
 // Uses environment variables: GITHUB_TOKEN, GITHUB_BASE_URL.
 type Config struct {
 	config.BaseConfig
