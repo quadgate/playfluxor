@@ -17,6 +17,10 @@ type Job[T any] struct {
 	Context context.Context
 	Result  chan *JobResult[T]
 	Created time.Time
+
+	// superseded is used by CoalesceByKey to allow workers to skip older jobs
+	// without doing expensive work.
+	superseded atomic.Bool
 }
 
 // JobResult contains the result of a compute job
@@ -147,6 +151,20 @@ func (w *Worker[T]) Start() error {
 					return
 				}
 
+				// If this job was superseded (CoalesceByKey), complete it with cancellation (best-effort)
+				// and skip doing any expensive work.
+				if job.superseded.Load() {
+					select {
+					case job.Result <- &JobResult[T]{
+						Value:         job.Payload,
+						HandlerResult: nil,
+						Error:         context.Canceled,
+					}:
+					default:
+					}
+					continue
+				}
+
 				// Process job (handler accepts interface{}, payload is T)
 				startTime := time.Now()
 				result, err := w.handler(job.Context, job.Payload)
@@ -162,21 +180,22 @@ func (w *Worker[T]) Start() error {
 				}
 				w.mu.Unlock()
 
-				// Send result (type assertion happens in component wrapper)
-				var typedResult T
-				if result != nil {
-					if t, ok := result.(T); ok {
-						typedResult = t
-					}
-				}
-
+				// Send result:
+				// - Value is the original payload (type-safe)
+				// - HandlerResult is the actual handler output (may be different type)
+				//
+				// Non-blocking send avoids deadlocks/panics when jobs are coalesced and a
+				// cancellation result has already been delivered.
 				select {
 				case job.Result <- &JobResult[T]{
-					Value: typedResult,
-					Error: err,
+					Value:         job.Payload,
+					HandlerResult: result,
+					Error:         err,
 				}:
 				case <-job.Context.Done():
 					// Context cancelled
+				default:
+					// Result already delivered (e.g., coalesced job)
 				}
 
 			case <-w.ctx.Done():
@@ -464,8 +483,18 @@ func (p *ComputePool[T]) submitWithBackpressure(job *Job[T]) error {
 		p.coalesceMu.Lock()
 		oldJob, exists := p.coalesceMap[job.Key]
 		if exists {
-			// Cancel old job (drop it)
-			close(oldJob.Result)
+			// Cancel old job (drop it) without closing channels (avoids races with workers).
+			// Deliver a best-effort cancellation result so the old Future won't hang.
+			oldJob.superseded.Store(true)
+			select {
+			case oldJob.Result <- &JobResult[T]{
+				Value:         oldJob.Payload,
+				HandlerResult: nil,
+				Error:         context.Canceled,
+			}:
+			default:
+				// Old job result already delivered or receiver not ready.
+			}
 		}
 		p.coalesceMap[job.Key] = job
 		p.coalesceMu.Unlock()
