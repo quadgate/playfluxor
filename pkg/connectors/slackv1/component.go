@@ -1,4 +1,4 @@
-package slack
+package slackv1
 
 import (
 	"context"
@@ -8,24 +8,24 @@ import (
 	"github.com/fluxorio/fluxor/pkg/core"
 )
 
-// SlackComponent provides a minimal Slack connector implementation.
-// This is a scaffold that follows connectors.Connector, similar to Airtable.
-type SlackComponent struct {
+// SlackV1Component provides a minimal Slack connector implementation scaffold.
+// Kept as "v1" to avoid clashing with the upstream slack connector.
+type SlackV1Component struct {
 	*core.BaseComponent
 	config  Config
 	mu      sync.RWMutex
 	started bool
 }
 
-// NewSlackComponent creates a new Slack connector component.
-func NewSlackComponent(config Config) *SlackComponent {
-	return &SlackComponent{
-		BaseComponent: core.NewBaseComponent("slack"),
+// NewSlackV1Component creates a new Slack v1 connector component.
+func NewSlackV1Component(config Config) *SlackV1Component {
+	return &SlackV1Component{
+		BaseComponent: core.NewBaseComponent("slackv1"),
 		config:        config,
 	}
 }
 
-func (c *SlackComponent) Start(ctx core.FluxorContext) error {
+func (c *SlackV1Component) Start(ctx core.FluxorContext) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -43,7 +43,7 @@ func (c *SlackComponent) Start(ctx core.FluxorContext) error {
 	return nil
 }
 
-func (c *SlackComponent) Stop(ctx core.FluxorContext) error {
+func (c *SlackV1Component) Stop(ctx core.FluxorContext) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.started {
@@ -53,41 +53,41 @@ func (c *SlackComponent) Stop(ctx core.FluxorContext) error {
 	return nil
 }
 
-func (c *SlackComponent) IsStarted() bool {
+func (c *SlackV1Component) IsStarted() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.started
 }
 
-func (c *SlackComponent) Name() string { return "slack" }
+func (c *SlackV1Component) Name() string { return "slackv1" }
 
-func (c *SlackComponent) Type() connectors.ConnectorType { return connectors.TypeProductivity }
+func (c *SlackV1Component) Type() connectors.ConnectorType { return connectors.TypeProductivity }
 
-func (c *SlackComponent) Version() string { return "0.1.0" }
+func (c *SlackV1Component) Version() string { return "0.1.0" }
 
-func (c *SlackComponent) IsHealthy(_ context.Context) (bool, error) {
+func (c *SlackV1Component) IsHealthy(_ context.Context) (bool, error) {
 	if !c.IsStarted() {
-		return false, &core.EventBusError{Code: "NOT_STARTED", Message: "Slack component is not started"}
+		return false, &core.EventBusError{Code: "NOT_STARTED", Message: "Slack v1 component is not started"}
 	}
 	return true, nil
 }
 
-func (c *SlackComponent) GetMetadata() connectors.ConnectorMetadata {
+func (c *SlackV1Component) GetMetadata() connectors.ConnectorMetadata {
 	return connectors.ConnectorMetadata{
-		Name:        "slack",
-		DisplayName: "Slack",
-		Description: "Slack connector scaffold (events, messaging, and workspace automation)",
+		Name:        "slackv1",
+		DisplayName: "Slack (v1 scaffold)",
+		Description: "Slack connector scaffold (legacy/dev version)",
 		Version:     c.Version(),
 		Type:        connectors.TypeProductivity,
 		Author:      "Fluxor Team",
-		DocsURL:     "https://github.com/fluxorio/fluxor/tree/main/pkg/connectors/slack",
+		DocsURL:     "https://github.com/fluxorio/fluxor/tree/main/pkg/connectors/slackv1",
 		Capabilities: []connectors.Capability{
 			{Name: "read", Description: "Read Slack entities (channels, users, messages)", Enabled: true},
 			{Name: "write", Description: "Post messages and manage workspace resources", Enabled: false},
 			{Name: "stream", Description: "Subscribe to Slack events (RTM/Socket Mode)", Enabled: false},
 		},
 		AuthMethods: []string{"bot_token", "oauth"},
-		Tags:        []string{"productivity", "messaging", "chat"},
+		Tags:        []string{"productivity", "messaging", "chat", "legacy"},
 	}
 }
 

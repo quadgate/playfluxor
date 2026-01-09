@@ -1,4 +1,4 @@
-package slack
+package slackv1
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 	"github.com/fluxorio/fluxor/pkg/config"
 )
 
-// Config represents Slack connector configuration.
+// Config represents Slack connector configuration (v1 scaffold).
 // Uses environment variables: SLACK_BOT_TOKEN, SLACK_APP_TOKEN.
 type Config struct {
 	config.BaseConfig
@@ -34,7 +34,6 @@ func DefaultConfig() Config {
 
 // Validate validates the configuration (fail-fast).
 func (c *Config) Validate() error {
-	// Validate BaseConfig validators (if any).
 	for _, validator := range c.BaseConfig.GetValidators() {
 		if err := validator.Validate(c); err != nil {
 			return &ConfigError{Code: "BASE_CONFIG_VALIDATION", Message: err.Error()}
@@ -51,7 +50,7 @@ func (c *Config) Validate() error {
 	if c.Timeout == "" {
 		c.Timeout = "30s"
 	}
-	_ = c.GetTimeout() // ensures timeout parses; fallback handled inside
+	_ = c.GetTimeout()
 
 	return nil
 }
@@ -74,7 +73,5 @@ type ConfigError struct {
 	Message string
 }
 
-func (e *ConfigError) Error() string {
-	return e.Message
-}
+func (e *ConfigError) Error() string { return e.Message }
 

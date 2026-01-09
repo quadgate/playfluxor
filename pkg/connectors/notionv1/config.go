@@ -1,4 +1,4 @@
-package notion
+package notionv1
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 	"github.com/fluxorio/fluxor/pkg/config"
 )
 
-// Config represents Notion connector configuration.
+// Config represents Notion connector configuration (v1 scaffold).
 // Uses environment variables: NOTION_TOKEN.
 type Config struct {
 	config.BaseConfig

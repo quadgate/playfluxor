@@ -1,4 +1,4 @@
-package trello
+package trellov1
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 	"github.com/fluxorio/fluxor/pkg/config"
 )
 
-// Config represents Trello connector configuration.
+// Config represents Trello connector configuration (v1 scaffold).
 // Uses environment variables: TRELLO_API_KEY, TRELLO_TOKEN.
 type Config struct {
 	config.BaseConfig
