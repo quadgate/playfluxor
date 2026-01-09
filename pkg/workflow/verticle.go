@@ -83,6 +83,9 @@ func (v *WorkflowVerticle) Start(ctx core.FluxorContext) error {
 	v.engine.RegisterNodeHandler(NodeType("aimodule.embed"), AIEmbedNodeHandler)
 	v.engine.RegisterNodeHandler(NodeType("aimodule.toolcall"), AIChatNodeHandler)
 
+	// Register connector-backed nodes
+	v.engine.RegisterNodeHandler(NodeType("zalo.zns.send"), ZaloZNSNodeHandler)
+
 	// Load workflows from config
 	if workflows, ok := ctx.Config()["workflows"].([]interface{}); ok {
 		for _, wf := range workflows {

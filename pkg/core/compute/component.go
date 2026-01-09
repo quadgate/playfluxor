@@ -29,6 +29,53 @@ func NewComputeComponent[T any](name string, handler func(context.Context, T) (i
 	}
 }
 
+// Start initializes the component.
+// Note: Go does not support virtual dispatch for embedded methods, so we must
+// override Start/Stop and call our doStart/doStop explicitly.
+func (c *ComputeComponent[T]) Start(ctx core.FluxorContext) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.started {
+		return &core.EventBusError{Code: "ALREADY_STARTED", Message: "component already started"}
+	}
+	if ctx == nil {
+		return &core.EventBusError{Code: "INVALID_INPUT", Message: "FluxorContext cannot be nil"}
+	}
+	if err := c.doStart(ctx); err != nil {
+		return err
+	}
+
+	c.started = true
+	return nil
+}
+
+// Stop stops the component.
+func (c *ComputeComponent[T]) Stop(ctx core.FluxorContext) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if !c.started {
+		return nil
+	}
+	if ctx == nil {
+		return &core.EventBusError{Code: "INVALID_INPUT", Message: "FluxorContext cannot be nil"}
+	}
+	if err := c.doStop(ctx); err != nil {
+		return err
+	}
+
+	c.started = false
+	return nil
+}
+
+// IsStarted returns whether the component is started.
+func (c *ComputeComponent[T]) IsStarted() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.started
+}
+
 // doStart initializes the compute pool
 func (c *ComputeComponent[T]) doStart(ctx core.FluxorContext) error {
 	// Create handler wrapper that converts interface{} to T
@@ -80,6 +127,7 @@ func (c *ComputeComponent[T]) doStop(ctx core.FluxorContext) error {
 			return &core.EventBusError{Code: "COMPUTE_POOL_STOP_ERROR", Message: err.Error()}
 		}
 	}
+	c.pool = nil
 
 	// Notify via EventBus
 	eventBus := c.EventBus()

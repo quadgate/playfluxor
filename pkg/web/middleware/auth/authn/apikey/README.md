@@ -6,7 +6,7 @@ The `apikey` package provides secure API key generation, validation, and managem
 
 - **Secure Key Generation** - Cryptographically secure random key generation
 - **Bcrypt Hashing** - Secure storage with bcrypt password hashing
-- **Fast Lookup** - SHA256 lookup hashes for efficient key retrieval
+- **Fast Lookup** - Peppered scrypt lookup hashes for efficient key retrieval
 - **Key Management** - Full CRUD operations for API keys
 - **Expiration Support** - Optional key expiration
 - **Revocation** - Key revocation without deletion

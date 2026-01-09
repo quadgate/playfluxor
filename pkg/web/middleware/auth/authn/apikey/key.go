@@ -3,13 +3,14 @@ package apikey
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/web/middleware/auth/authn"
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/scrypt"
 )
 
 // Key represents an API key
@@ -20,7 +21,8 @@ type Key struct {
 	// KeyHash is the bcrypt hashed value of the key (for verification)
 	KeyHash string
 
-	// LookupHash is a deterministic hash (SHA256) for fast lookup
+	// LookupHash is a deterministic, *peppered* KDF output for fast lookup.
+	// It is NOT the stored verifier (KeyHash is bcrypt for verification).
 	LookupHash string
 
 	// Prefix is the prefix shown to users (e.g., "sk_live_")
@@ -101,6 +103,7 @@ type Manager struct {
 	hasher   Hasher
 	prefix   string
 	keyLen   int
+	pepper   []byte
 }
 
 // NewManager creates a new API key manager
@@ -110,6 +113,7 @@ func NewManager(store Store, hasher Hasher, opts ...ManagerOption) *Manager {
 		hasher: hasher,
 		prefix: "sk_",
 		keyLen: 32,
+		pepper: []byte(os.Getenv("FLUXOR_APIKEY_LOOKUP_PEPPER")),
 	}
 
 	for _, opt := range opts {
@@ -136,6 +140,18 @@ func WithKeyLength(length int) ManagerOption {
 	}
 }
 
+// WithLookupPepper sets the pepper used for deterministic lookup hashing.
+//
+// This pepper MUST remain stable for the lifetime of stored keys, otherwise
+// previously issued keys cannot be looked up.
+//
+// Recommended: set from a secret manager or env var.
+func WithLookupPepper(pepper string) ManagerOption {
+	return func(m *Manager) {
+		m.pepper = []byte(pepper)
+	}
+}
+
 // Generate generates a new API key
 func (m *Manager) Generate(ctx context.Context, principalID, name string, scopes []string, expiresIn *time.Duration) (string, *Key, error) {
 	// Generate random key material
@@ -148,8 +164,8 @@ func (m *Manager) Generate(ctx context.Context, principalID, name string, scopes
 	keyMaterial := base64.URLEncoding.EncodeToString(keyBytes)
 	fullKey := m.prefix + keyMaterial
 
-	// Create deterministic lookup hash (SHA256) for fast retrieval
-	lookupHash := createLookupHash(fullKey)
+	// Create deterministic lookup hash for fast retrieval
+	lookupHash := m.createLookupHash(fullKey)
 
 	// Hash the key with bcrypt for secure storage
 	keyHash, err := m.hasher.Hash(fullKey)
@@ -189,7 +205,7 @@ func (m *Manager) Validate(ctx context.Context, apiKey string) (*Key, error) {
 	}
 
 	// Create lookup hash for fast retrieval
-	lookupHash := createLookupHash(apiKey)
+	lookupHash := m.createLookupHash(apiKey)
 
 	// Look up the key using the deterministic hash
 	key, err := m.store.GetByHash(ctx, lookupHash)
@@ -221,10 +237,28 @@ func (m *Manager) Validate(ctx context.Context, apiKey string) (*Key, error) {
 	return key, nil
 }
 
-// createLookupHash creates a deterministic SHA256 hash for key lookup
-func createLookupHash(key string) string {
-	hash := sha256.Sum256([]byte(key))
-	return base64.URLEncoding.EncodeToString(hash[:])
+// createLookupHash creates a deterministic, peppered lookup value for key retrieval.
+//
+// Security rationale:
+// - The verifier is stored as bcrypt (KeyHash).
+// - The lookup hash exists only to index the key quickly; it must be deterministic.
+// - Using a slow KDF (scrypt) + server-side pepper reduces offline brute-force risk
+//   in case the lookup index is leaked.
+func (m *Manager) createLookupHash(key string) string {
+	pepper := m.pepper
+	if len(pepper) == 0 {
+		// Backward compatible default for dev/test. Production should set
+		// FLUXOR_APIKEY_LOOKUP_PEPPER or pass WithLookupPepper.
+		pepper = []byte("fluxor-dev-insecure-default-pepper-change-me")
+	}
+
+	// N=32768, r=8, p=1 is a moderate cost for online authentication lookups.
+	derived, err := scrypt.Key([]byte(key), pepper, 32768, 8, 1, 32)
+	if err != nil {
+		// Fail closed: do not allow lookups without a hash.
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(derived)
 }
 
 // Revoke revokes an API key
