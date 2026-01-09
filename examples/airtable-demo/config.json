@@ -1,0 +1,14 @@
+{
+  "service": {
+    "name": "airtable-demo",
+    "version": "1.0.0"
+  },
+  "server": {
+    "addr": ":8080"
+  },
+  "nats": {
+    "prefix": "fluxor.airtable.demo"
+  },
+  "environment": "development",
+  "profile": "default"
+}
