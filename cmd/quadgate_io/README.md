@@ -9,6 +9,7 @@ A high-performance HTTPS/TLS server example for the trusted domain `gitvn.com`, 
 - **Backpressure Control**: Built-in queue management and CCU-based limiting
 - **Fail-Fast Design**: Immediate error detection and response
 - **Metrics Endpoint**: Real-time server metrics for monitoring
+- **Built-in Dashboard**: Comprehensive monitoring dashboard with profiling metrics
 - **Configurable Workers**: Tune for your hardware and workload
 
 ## Quick Start
@@ -75,6 +76,18 @@ curl http://localhost:8080/metrics | jq
 
 # Custom metrics endpoint (with more details)
 curl http://localhost:8080/metrics | jq '.server'
+
+# Dashboard UI (if enabled)
+open http://localhost:8080/dashboard
+
+# Dashboard Metrics API
+curl http://localhost:8080/api/dashboard/metrics | jq
+
+# Profiling metrics (IO/CPU-bound detection)
+curl http://localhost:8080/metrics/profiling | jq
+
+# Bottleneck analysis
+curl http://localhost:8080/metrics/bottlenecks | jq
 ```
 
 ## Configuration
@@ -188,6 +201,9 @@ Configuration is stored in `config.json`. The server supports multiple configura
 | `tls.certFile` | Path to TLS certificate | `certs/gitvn.com.crt` |
 | `tls.keyFile` | Path to TLS private key | `certs/gitvn.com.key` |
 | `tls.domain` | Domain name for logging | `gitvn.com` |
+| `dashboard.enabled` | Enable dashboard | `true` |
+| `dashboard.address` | Dashboard server address (empty = same as server) | `""` |
+| `dashboard.prefix` | Route prefix for dashboard | `""` |
 
 ## API Endpoints
 
@@ -197,9 +213,83 @@ Configuration is stored in `config.json`. The server supports multiple configura
 | `/health` | GET | Health check with uptime |
 | `/ping` | GET | Minimal latency response |
 | `/metrics` | GET | Server metrics and statistics |
+| `/metrics/profiling` | GET | Advanced profiling metrics (IO/CPU-bound, bottlenecks) |
+| `/metrics/goroutines` | GET | Detailed goroutine information |
+| `/metrics/bottlenecks` | GET | Bottleneck analysis with recommendations |
+| `/dashboard` | GET | Dashboard UI (if enabled) |
+| `/api/dashboard/metrics` | GET | Comprehensive metrics API |
+| `/api/dashboard/health` | GET | Health check with metrics summary |
 | `/info` | GET | Server and TLS information |
 | `/echo` | POST | Echo back request body |
 | `/benchmark/:size` | GET | Generate response (small/medium/large) |
+
+## Dashboard
+
+Quadgate_io includes a built-in monitoring dashboard that provides comprehensive metrics and profiling information.
+
+### Enable Dashboard
+
+Dashboard is enabled by default. To configure it, add to `config.json`:
+
+```json
+{
+  "dashboard": {
+    "enabled": true,
+    "address": "",
+    "prefix": ""
+  }
+}
+```
+
+- `enabled`: Enable/disable dashboard (default: `true`)
+- `address`: Dashboard server address. If empty, uses same address as main server
+- `prefix`: Route prefix (e.g., `"/admin"` for `/admin/dashboard`)
+
+### Dashboard Features
+
+1. **Real-time Metrics**
+   - HTTP Server metrics (RPS, queue, CCU)
+   - Executor and WorkerPool metrics
+   - Runtime metrics (goroutines, memory, GC)
+
+2. **Profiling Metrics**
+   - Work classification (IO-bound, CPU-bound, Mixed)
+   - Goroutine statistics by state and work type
+   - Bottleneck detection with recommendations
+   - Anti-pattern detection (mixed work)
+
+3. **Visual Dashboard**
+   - Interactive charts and graphs
+   - Real-time updates (every 2 seconds)
+   - Color-coded bottlenecks
+   - Work classification visualization
+
+### Access Dashboard
+
+```bash
+# Dashboard UI
+open http://localhost:8080/dashboard
+
+# Metrics API
+curl http://localhost:8080/api/dashboard/metrics | jq
+
+# Health check
+curl http://localhost:8080/api/dashboard/health | jq
+```
+
+### Dashboard Example
+
+See `cmd/dadboard` for a complete example of using the dashboard:
+
+```bash
+# Build and run dashboard example
+cd cmd/dadboard
+go build .
+./dadboard
+
+# Access dashboard
+open http://localhost:8080/dashboard
+```
 
 ## Performance Tuning
 
@@ -231,10 +321,17 @@ Configuration is stored in `config.json`. The server supports multiple configura
    # Check metrics endpoint
    curl http://localhost:8080/metrics | jq
    
+   # Check dashboard for comprehensive metrics
+   open http://localhost:8080/dashboard
+   
+   # Check profiling metrics for bottlenecks
+   curl http://localhost:8080/metrics/profiling | jq '.bottlenecks'
+   
    # Watch for:
    # - queue.utilization > 90% → increase queue size
    # - requests.rejected > 0 → backpressure rejecting
    # - ccu.utilization > 90% → increase capacity
+   # - mixed work detected → offload CPU work to dedicated pool
    ```
 
 4. **TCP Tuning** (Linux):

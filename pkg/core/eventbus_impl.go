@@ -112,8 +112,11 @@ func (eb *eventBus) Publish(address string, body interface{}) error {
 	consumers := eb.consumers[address]
 	eb.mu.RUnlock()
 
-	// Extract request ID from context if available
+	// Extract routing identifiers from context if available
 	headers := make(map[string]string)
+	if floxid := GetFloxID(eb.ctx); floxid != "" {
+		headers["X-Flox-ID"] = floxid
+	}
 	if requestID := GetRequestID(eb.ctx); requestID != "" {
 		headers["X-Request-ID"] = requestID
 	}
@@ -142,23 +145,102 @@ func (eb *eventBus) Publish(address string, body interface{}) error {
 	return nil
 }
 
+// PublishWithContext publishes a message using the provided context for routing
+func (eb *eventBus) PublishWithContext(ctx context.Context, address string, body interface{}) error {
+	// Fail-fast: validate inputs immediately
+	if err := ValidateAddress(address); err != nil {
+		return err
+	}
+	if err := ValidateBody(body); err != nil {
+		return err
+	}
+	if ctx == nil {
+		ctx = eb.ctx // Fallback to EventBus context
+	}
+
+	// Auto-encode to protobuf (if proto.Message) or JSON if not already []byte
+	jsonBody, err := eb.encodeBody(body)
+	if err != nil {
+		return fmt.Errorf("encode body failed: %w", err)
+	}
+
+	eb.mu.RLock()
+	consumers := eb.consumers[address]
+	eb.mu.RUnlock()
+
+	// Extract routing identifiers from provided context (not eb.ctx)
+	headers := make(map[string]string)
+	if floxid := GetFloxID(ctx); floxid != "" {
+		headers["X-Flox-ID"] = floxid
+	}
+	if requestID := GetRequestID(ctx); requestID != "" {
+		headers["X-Request-ID"] = requestID
+	}
+	msg := newMessage(jsonBody, headers, "", eb)
+
+	// If EventLoopGroup is enabled, dispatch through it
+	if eb.loopGroup != nil {
+		return eb.publishViaEventLoopWithContext(ctx, address, msg, consumers)
+	}
+
+	// Original flow: direct mailbox send
+	for _, c := range consumers {
+		// Use Mailbox abstraction (hides channel operations)
+		if err := c.mailbox.Send(msg); err != nil {
+			if err == concurrency.ErrMailboxFull {
+				// Non-blocking: if handler is busy, skip
+				continue
+			}
+			if err == concurrency.ErrMailboxClosed {
+				return ctx.Err()
+			}
+			return err
+		}
+	}
+
+	return nil
+}
+
 // publishViaEventLoop publishes message via EventLoopGroup
+// FloxID from context has highest priority and is set in Event.Key
 func (eb *eventBus) publishViaEventLoop(address string, msg Message, consumers []*consumer) error {
+	return eb.publishViaEventLoopWithContext(eb.ctx, address, msg, consumers)
+}
+
+// publishViaEventLoopWithContext publishes message via EventLoopGroup using provided context
+// FloxID from context has highest priority and is set in Event.Key
+func (eb *eventBus) publishViaEventLoopWithContext(ctx context.Context, address string, msg Message, consumers []*consumer) error {
+	// Priority 1: FloxID from context (highest priority - higher than headers)
+	var routingKey string
+	if floxid := GetFloxID(ctx); floxid != "" {
+		routingKey = floxid
+	}
+
 	// Create event for each consumer
 	for _, c := range consumers {
+		// Merge headers from message with context FloxID (if not already in headers)
+		headers := make(map[string]string)
+		for k, v := range msg.Headers() {
+			headers[k] = v
+		}
+		// Set FloxID in headers if from context and not already set
+		if routingKey != "" && headers["X-Flox-ID"] == "" {
+			headers["X-Flox-ID"] = routingKey
+		}
+
 		event := &eventloop.Event{
-			Key:     "", // Will be extracted by dispatcher
+			Key:     routingKey, // FloxID from context (highest priority)
 			Address: address,
 			Body:    msg.Body(),
-			Headers: msg.Headers(),
+			Headers: headers,
 			Handler: func(ctx context.Context, ev *eventloop.Event) error {
 				// Forward to consumer mailbox
 				return c.mailbox.Send(msg)
 			},
 		}
 
-		// Dispatch to EventLoopGroup
-		if err := eb.loopGroup.Dispatch(eb.ctx, event); err != nil {
+		// Dispatch to EventLoopGroup using provided context
+		if err := eb.loopGroup.Dispatch(ctx, event); err != nil {
 			if err == concurrency.ErrMailboxFull {
 				// Non-blocking: if handler is busy, skip
 				continue
@@ -196,8 +278,11 @@ func (eb *eventBus) Send(address string, body interface{}) error {
 	// Round-robin to one consumer
 	consumer := consumers[0]
 
-	// Extract request ID from context if available
+	// Extract routing identifiers from context if available
 	headers := make(map[string]string)
+	if floxid := GetFloxID(eb.ctx); floxid != "" {
+		headers["X-Flox-ID"] = floxid
+	}
 	if requestID := GetRequestID(eb.ctx); requestID != "" {
 		headers["X-Request-ID"] = requestID
 	}
@@ -224,26 +309,118 @@ func (eb *eventBus) Send(address string, body interface{}) error {
 }
 
 // sendViaEventLoop sends message via EventLoopGroup
+// FloxID from context has highest priority and is set in Event.Key
 func (eb *eventBus) sendViaEventLoop(address string, msg Message, consumer *consumer) error {
+	_, err := eb.sendViaEventLoopWithContext(eb.ctx, address, msg, consumer, 0)
+	return err
+}
+
+// sendViaEventLoopWithContext sends message via EventLoopGroup using provided context
+// FloxID from context has highest priority and is set in Event.Key
+func (eb *eventBus) sendViaEventLoopWithContext(ctx context.Context, address string, msg Message, consumer *consumer, timeout time.Duration) (Message, error) {
+	// Priority 1: FloxID from context (highest priority - higher than headers)
+	var routingKey string
+	if floxid := GetFloxID(ctx); floxid != "" {
+		routingKey = floxid
+	}
+
+	// Merge headers from message with context FloxID (if not already in headers)
+	headers := make(map[string]string)
+	for k, v := range msg.Headers() {
+		headers[k] = v
+	}
+	// Set FloxID in headers if from context and not already set
+	if routingKey != "" && headers["X-Flox-ID"] == "" {
+		headers["X-Flox-ID"] = routingKey
+	}
+
 	event := &eventloop.Event{
-		Key:     "", // Will be extracted by dispatcher
+		Key:     routingKey, // FloxID from context (highest priority)
 		Address: address,
 		Body:    msg.Body(),
-		Headers: msg.Headers(),
+		Headers: headers,
 		Handler: func(ctx context.Context, ev *eventloop.Event) error {
 			// Forward to consumer mailbox
 			return consumer.mailbox.Send(msg)
 		},
 	}
 
-	// Dispatch to EventLoopGroup
-	if err := eb.loopGroup.Dispatch(eb.ctx, event); err != nil {
+	// Dispatch to EventLoopGroup using provided context
+	if err := eb.loopGroup.Dispatch(ctx, event); err != nil {
 		if err == concurrency.ErrMailboxFull {
-			return ErrTimeout
+			return nil, ErrTimeout
 		}
-		return err
+		return nil, err
 	}
-	return nil
+	// Note: Request-reply pattern requires correlation ID tracking
+	// For now, return error indicating it's not fully implemented
+	return nil, fmt.Errorf("SendWithContext: request-reply pattern requires correlation ID tracking (not yet implemented)")
+}
+
+// SendWithContext sends a point-to-point message using the provided context for routing
+func (eb *eventBus) SendWithContext(ctx context.Context, address string, body interface{}, timeout time.Duration) (Message, error) {
+	// Fail-fast: validate inputs immediately
+	if err := ValidateAddress(address); err != nil {
+		return nil, err
+	}
+	if err := ValidateBody(body); err != nil {
+		return nil, err
+	}
+	if err := ValidateTimeout(timeout); err != nil {
+		return nil, err
+	}
+	if ctx == nil {
+		ctx = eb.ctx // Fallback to EventBus context
+	}
+
+	// Auto-encode to protobuf (if proto.Message) or JSON if not already []byte
+	jsonBody, err := eb.encodeBody(body)
+	if err != nil {
+		return nil, fmt.Errorf("encode body failed: %w", err)
+	}
+
+	eb.mu.RLock()
+	consumers := eb.consumers[address]
+	eb.mu.RUnlock()
+
+	// Fail-fast: no handlers registered
+	if len(consumers) == 0 {
+		return nil, &EventBusError{Code: "NO_HANDLERS", Message: "No handlers registered for address: " + address}
+	}
+
+	// Round-robin to one consumer
+	consumer := consumers[0]
+
+	// Extract routing identifiers from provided context (not eb.ctx)
+	headers := make(map[string]string)
+	if floxid := GetFloxID(ctx); floxid != "" {
+		headers["X-Flox-ID"] = floxid
+	}
+	if requestID := GetRequestID(ctx); requestID != "" {
+		headers["X-Request-ID"] = requestID
+	}
+	msg := newMessage(jsonBody, headers, "", eb)
+
+	// If EventLoopGroup is enabled, dispatch through it
+	if eb.loopGroup != nil {
+		return eb.sendViaEventLoopWithContext(ctx, address, msg, consumer, timeout)
+	}
+
+	// Original flow: direct mailbox send
+	// Use Mailbox abstraction (hides select statement)
+	// Note: Mailbox.Send() is non-blocking, so timeout is handled by backpressure
+	if err := consumer.mailbox.Send(msg); err != nil {
+		if err == concurrency.ErrMailboxFull {
+			return nil, ErrTimeout
+		}
+		if err == concurrency.ErrMailboxClosed {
+			return nil, ctx.Err()
+		}
+		return nil, err
+	}
+	// Note: Request-reply pattern requires correlation ID tracking
+	// For now, return error indicating it's not fully implemented
+	return nil, fmt.Errorf("SendWithContext: request-reply pattern requires correlation ID tracking (not yet implemented)")
 }
 
 func (eb *eventBus) Request(address string, body interface{}, timeout time.Duration) (Message, error) {

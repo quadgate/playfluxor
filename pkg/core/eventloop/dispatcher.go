@@ -7,6 +7,8 @@ import (
 )
 
 // Dispatcher routes events to event loops based on routing key
+// Note: FloxID from context should be set in Event.Key or headers before dispatch
+// EventBus level checks FloxID from context and sets it with highest priority
 type Dispatcher struct {
 	loops             []*EventLoop
 	numLoops          int
@@ -24,7 +26,11 @@ type EnvelopeData struct {
 }
 
 // GetRoutingKey extracts routing key from envelope data
+// Priority: Envelope.Key > X-Route-Key > X-Flox-ID > X-User-ID > ...
+// Note: FloxID from context should be set in Envelope.Key or Meta["X-Flox-ID"] at EventBus level
 func (e *EnvelopeData) GetRoutingKey() string {
+	// Priority 1: Explicit Key field in envelope (highest priority)
+	// This is where FloxID from context should be set
 	if e.Key != "" {
 		return e.Key
 	}
@@ -32,12 +38,13 @@ func (e *EnvelopeData) GetRoutingKey() string {
 		return ""
 	}
 
-	// Priority order
+	// Priority 2: Headers (X-Route-Key > X-Flox-ID > X-User-ID > ...)
 	keyOrder := []string{
-		"X-Route-Key",
-		"X-User-ID",
-		"X-Session-ID",
-		"X-Request-ID",
+		"X-Route-Key",  // Explicit routing key (highest priority in headers)
+		"X-Flox-ID",    // Universal routing ID (aggregate ID, stream ID, entity ID, etc.)
+		"X-User-ID",    // User-based routing
+		"X-Session-ID", // Session-based routing
+		"X-Request-ID", // Request-based routing (lowest priority)
 	}
 
 	for _, key := range keyOrder {
@@ -63,13 +70,23 @@ func NewDispatcher(loops []*EventLoop, extractor KeyExtractor) *Dispatcher {
 }
 
 // Dispatch routes an event to the appropriate event loop
+// Priority: Event.Key (FloxID from context) > X-Route-Key > X-Flox-ID (header) > X-User-ID > ...
+// Note: FloxID from context is set in Event.Key at EventBus level (highest priority)
 func (d *Dispatcher) Dispatch(ctx context.Context, event *Event) error {
 	if event == nil {
 		return &EventLoopError{Code: "INVALID_EVENT", Message: "event cannot be nil"}
 	}
 
-	// Extract routing key
-	key := d.extractor(event.Headers, event.Address, event.Body)
+	// Priority 1: Event.Key (set from FloxID in context at EventBus level - highest priority)
+	var key string
+	if event.Key != "" {
+		key = event.Key
+	}
+
+	// Priority 2: Extract from headers if Event.Key not set
+	if key == "" {
+		key = d.extractor(event.Headers, event.Address, event.Body)
+	}
 
 	// Route to loop
 	var loop *EventLoop
@@ -148,12 +165,15 @@ func (d *Dispatcher) Stats() []LoopMetrics {
 }
 
 // DispatchEnvelope routes an envelope to the appropriate event loop
+// Priority: Envelope.Key > X-Route-Key > X-Flox-ID (header) > ...
+// Note: FloxID from context should be set in Envelope.Key or Meta at EventBus level
 func (d *Dispatcher) DispatchEnvelope(ctx context.Context, env *EnvelopeData) error {
 	if env == nil {
 		return &EventLoopError{Code: "INVALID_ENVELOPE", Message: "envelope cannot be nil"}
 	}
 
 	// Extract routing key from envelope
+	// Envelope.Key has highest priority, then headers
 	key := env.GetRoutingKey()
 
 	// Convert envelope to event

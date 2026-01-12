@@ -5,20 +5,26 @@ import (
 )
 
 // KeyExtractor extracts a routing key from event headers
+// Note: FloxID from context is checked BEFORE this extractor is called
+// This extractor only handles headers (X-Route-Key > X-Flox-ID > X-User-ID > ...)
 type KeyExtractor func(headers map[string]string, address string, body interface{}) string
 
 // DefaultKeyExtractor extracts key from headers with fallback chain
+// Note: FloxID from context has higher priority and is checked in Dispatcher.Dispatch()
+// This extractor handles headers only: X-Route-Key > X-Flox-ID > X-User-ID > X-Session-ID > X-Request-ID
 func DefaultKeyExtractor(headers map[string]string, address string, body interface{}) string {
 	if headers == nil {
 		return ""
 	}
 
-	// Priority order: X-Route-Key > X-User-ID > X-Session-ID > X-Request-ID
+	// Priority order: X-Route-Key > X-Flox-ID > X-User-ID > X-Session-ID > X-Request-ID
+	// FloxID is a universal routing identifier (aggregate ID, stream ID, entity ID, etc.)
 	keyOrder := []string{
-		"X-Route-Key",
-		"X-User-ID",
-		"X-Session-ID",
-		"X-Request-ID",
+		"X-Route-Key",  // Explicit routing key (highest priority)
+		"X-Flox-ID",    // Universal routing ID (aggregate ID, stream ID, entity ID, etc.)
+		"X-User-ID",    // User-based routing
+		"X-Session-ID", // Session-based routing
+		"X-Request-ID", // Request-based routing (lowest priority)
 	}
 
 	for _, key := range keyOrder {

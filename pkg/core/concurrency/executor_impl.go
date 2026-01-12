@@ -118,6 +118,7 @@ func (e *defaultExecutor) worker(id int) {
 			atomic.AddInt64(&e.queuedTasks, -1)
 
 			// Execute task sequentially (race-free: only one worker processes tasks when Workers=1)
+			// Event loop tasks must complete in < 20µs (iron rule)
 			startTime := time.Now()
 			if err := task.Execute(e.ctx); err != nil {
 				// Don't log context.Canceled or ErrMailboxClosed - they're expected during shutdown
@@ -125,8 +126,15 @@ func (e *defaultExecutor) worker(id int) {
 					e.logger.Errorf("task %s failed: %v", task.Name(), err)
 				}
 			}
+			duration := time.Since(startTime)
 			atomic.AddInt64(&e.completedTasks, 1)
-			_ = startTime // Reserved for future execution time tracking
+
+			// Warn if task execution exceeds 20µs (event loop should not block)
+			// This helps detect blocking work that should use SubmitBlocking() instead
+			if duration > 20*time.Microsecond {
+				e.logger.Errorf("WARNING: task %s took %v (exceeds 20µs limit) - consider using SubmitBlocking() for blocking work",
+					task.Name(), duration)
+			}
 
 		case <-e.ctx.Done():
 			return // Context cancelled - graceful shutdown

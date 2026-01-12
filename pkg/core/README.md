@@ -49,14 +49,58 @@ func (v *MyVerticle) Start(ctx core.FluxorContext) error {
     // Event loop is automatically created by BaseVerticle
     
     // Submit work to event loop (sequential, race-free)
+    // IMPORTANT: Tasks must complete in < 20µs
     v.RunOnEventLoop(concurrency.TaskFunc(func(ctx context.Context) error {
         // Safe to access verticle state here - no race conditions
+        // Only IO + dispatch operations (< 20µs)
         return nil
     }))
     
     return nil
 }
 ```
+
+### Iron Rule: Event Loop < 20µs
+
+**Event loop tasks must complete in < 20µs**. This ensures:
+- Low latency for message processing
+- No blocking of other tasks
+- Predictable performance
+
+**For blocking work** (CPU-bound, blocking I/O), use `SubmitBlocking()` instead:
+
+```go
+// Blocking work goes to WorkerPool, not EventLoop
+future := v.SubmitBlocking(func() (string, error) {
+    // CPU-intensive work or blocking I/O
+    result := heavyComputation()
+    return result, nil
+})
+
+// Handle result asynchronously
+result, err := future.Await(ctx)
+```
+
+### WorkerPool Pattern
+
+Each verticle has its own **WorkerPool** for blocking work, separated from the event loop:
+
+```
+EventLoop (1 worker, sequential)
+  ├── IO operations (non-blocking)
+  ├── Dispatch messages
+  └── SubmitBlocking() → WorkerPool
+              └── Future<T> (async result)
+```
+
+**WorkerPool Configuration**:
+- **Workers**: `runtime.NumCPU()` (default)
+- **QueueSize**: 1000 (default)
+- **Purpose**: CPU-bound work, blocking I/O
+
+**When to use**:
+- ✅ `RunOnEventLoop()`: IO + dispatch only (< 20µs)
+- ✅ `SubmitBlocking()`: CPU-bound, blocking I/O (> 20µs)
 
 ### Race-Free Guarantee
 
@@ -210,6 +254,93 @@ This implements the **classic Go event loop pattern**:
 - With `Workers=1`, only one goroutine runs this loop
 - Go channels guarantee only one receiver gets each message (serialization)
 - Tasks execute one at a time in the same goroutine (no concurrent access)
+
+---
+
+## 4. WorkerPool Pattern (Per-Verticle)
+
+Each verticle has its own **WorkerPool** for blocking work, separated from the event loop.
+
+### Location
+- `pkg/core/base_verticle.go` - WorkerPool creation and management
+- `pkg/core/base_verticle_eventloop.go` - SubmitBlocking API
+
+### Key Characteristics
+
+- **Workers**: `runtime.NumCPU()` (default) - one per CPU core
+- **Queue size**: 1000 tasks
+- **Created during**: `BaseVerticle.Start()`
+- **Shut down during**: `BaseVerticle.Stop()`
+- **Purpose**: Execute blocking work (CPU-bound, blocking I/O)
+
+### Iron Rule: Event Loop < 20µs
+
+**Event loop tasks must complete in < 20µs**. The executor monitors execution time and logs warnings if tasks exceed this limit.
+
+### Usage
+
+```go
+type MyVerticle struct {
+    *core.BaseVerticle
+}
+
+func (v *MyVerticle) Start(ctx core.FluxorContext) error {
+    // WorkerPool is automatically created by BaseVerticle
+    
+    // Submit blocking work to WorkerPool
+    future := v.SubmitBlocking(func() (string, error) {
+        // CPU-intensive work or blocking I/O
+        result := heavyComputation()
+        return result, nil
+    })
+    
+    // Option 1: Await result
+    result, err := future.Await(ctx)
+    if err != nil {
+        return err
+    }
+    
+    // Option 2: Use callbacks
+    future.OnSuccess(func(result string) {
+        // Handle success
+    }).OnFailure(func(err error) {
+        // Handle error
+    })
+    
+    return nil
+}
+```
+
+### Pattern: EventLoop (IO) + WorkerPool (Blocking)
+
+```
+EventLoop (1 worker, sequential)
+  ├── IO operations (non-blocking, < 20µs)
+  ├── Dispatch messages
+  └── SubmitBlocking() → WorkerPool
+              └── Future<T> (async result)
+
+WorkerPool (N workers, concurrent)
+  └── Execute blocking work
+      ├── CPU-bound operations
+      └── Blocking I/O
+```
+
+### When to Use What
+
+| Operation | Method | Execution |
+|-----------|--------|-----------|
+| IO + dispatch | `RunOnEventLoop()` | EventLoop (< 20µs) |
+| CPU-bound work | `SubmitBlocking()` | WorkerPool |
+| Blocking I/O | `SubmitBlocking()` | WorkerPool |
+| State updates | `RunOnEventLoop()` | EventLoop (race-free) |
+
+### Monitoring
+
+The executor automatically monitors event loop task execution time:
+- **Warning logged** if task execution > 20µs
+- Helps detect blocking work that should use `SubmitBlocking()`
+- Metrics track execution time per task
 
 ---
 

@@ -14,10 +14,11 @@ import (
 
 // AppConfig holds application configuration
 type AppConfig struct {
-	Server  ServerConfig  `json:"server"`
-	TLS     TLSConfig     `json:"tls"`
-	Metrics MetricsConfig `json:"metrics"`
-	Service ServiceConfig `json:"service"`
+	Server   ServerConfig   `json:"server"`
+	TLS      TLSConfig      `json:"tls"`
+	Metrics  MetricsConfig  `json:"metrics"`
+	Service  ServiceConfig  `json:"service"`
+	Dashboard DashboardConfig `json:"dashboard"`
 }
 
 // ServerConfig configures the HTTP/HTTPS server
@@ -63,6 +64,13 @@ type ServiceConfig struct {
 	Version string `json:"version"`
 }
 
+// DashboardConfig configures the dashboard
+type DashboardConfig struct {
+	Enabled bool   `json:"enabled"` // Enable dashboard
+	Address string `json:"address"` // Dashboard server address (e.g., ":8080" or same as server)
+	Prefix  string `json:"prefix"`  // Route prefix (e.g., "" or "/admin")
+}
+
 // DefaultConfig returns default configuration optimized for 50k+ RPS
 func DefaultConfig() *AppConfig {
 	return &AppConfig{
@@ -91,6 +99,11 @@ func DefaultConfig() *AppConfig {
 		Service: ServiceConfig{
 			Name:    "quadgate_io",
 			Version: "1.0.0",
+		},
+		Dashboard: DashboardConfig{
+			Enabled: true,  // Enable dashboard by default
+			Address: "",    // Use same address as server
+			Prefix:  "",    // No prefix (routes at root)
 		},
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"github.com/fluxorio/fluxor/pkg/core"
@@ -60,6 +61,34 @@ func main() {
 	if _, err := app.DeployVerticle(httpsVerticle); err != nil {
 		Log.Error(fmt.Sprintf("Failed to deploy verticle: %v", err))
 		os.Exit(1)
+	}
+
+	// Dashboard routes are registered directly in HelloHTTPSVerticle
+	// No need to deploy separate DashboardVerticle to avoid port conflicts
+	if cfg.Dashboard.Enabled {
+		// Format prefix correctly for URLs (for display only)
+		prefix := cfg.Dashboard.Prefix
+		displayPrefix := ""
+		if prefix != "" {
+			// Ensure prefix starts with /
+			if !strings.HasPrefix(prefix, "/") {
+				prefix = "/" + prefix
+			}
+			// Ensure prefix ends with /
+			if !strings.HasSuffix(prefix, "/") {
+				prefix = prefix + "/"
+			}
+			displayPrefix = prefix
+		} else {
+			displayPrefix = "/"
+		}
+		
+		Log.Info("============================================================")
+		Log.Info("  Dashboard Enabled")
+		Log.Info(fmt.Sprintf("  Dashboard UI: http://localhost%s%sdashboard", cfg.Server.Addr, displayPrefix))
+		Log.Info(fmt.Sprintf("  Metrics API: http://localhost%s%sapi/dashboard/metrics", cfg.Server.Addr, displayPrefix))
+		Log.Info(fmt.Sprintf("  Health API: http://localhost%s%sapi/dashboard/health", cfg.Server.Addr, displayPrefix))
+		Log.Info("============================================================")
 	}
 
 	// Setup graceful shutdown

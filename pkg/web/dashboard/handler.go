@@ -21,7 +21,8 @@ func NewHandler() *Handler {
 
 // MetricsHandler handles GET /api/dashboard/metrics
 func (h *Handler) MetricsHandler(ctx *web.FastRequestContext) error {
-	metrics := concurrency.GetDashboardMetrics()
+	collector := GetMetricsCollector()
+	metrics := collector.CollectAllMetrics()
 	return ctx.JSON(200, metrics)
 }
 

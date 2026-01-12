@@ -35,6 +35,7 @@ func NewEventLoopGroup(parentCtx context.Context, config EventLoopConfig) (*Even
 	}
 
 	// Create dispatcher
+	// Note: FloxID from context is checked at EventBus level before dispatch
 	dispatcher := NewDispatcher(loops, DefaultKeyExtractor)
 
 	return &EventLoopGroup{

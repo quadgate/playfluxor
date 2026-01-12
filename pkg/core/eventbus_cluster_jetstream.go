@@ -229,6 +229,39 @@ func (eb *clusterJSEventBus) ensureStreams(maxAge time.Duration, storage nats.St
 	return nil
 }
 
+func (eb *clusterJSEventBus) PublishWithContext(ctx context.Context, address string, body interface{}) error {
+	if err := ValidateAddress(address); err != nil {
+		return err
+	}
+	if err := ValidateBody(body); err != nil {
+		return err
+	}
+	if ctx == nil {
+		ctx = eb.ctx // Fallback to EventBus context
+	}
+
+	data, err := encodeBody(body)
+	if err != nil {
+		return err
+	}
+
+	msg := &nats.Msg{
+		Subject: eb.subjectPub(address),
+		Data:    data,
+		Header:  nats.Header{},
+	}
+	// Extract FloxID and RequestID from provided context
+	if floxid := GetFloxID(ctx); floxid != "" {
+		msg.Header.Set("X-Flox-ID", floxid)
+	}
+	if rid := GetRequestID(ctx); rid != "" {
+		msg.Header.Set("X-Request-ID", rid)
+	}
+
+	_, err = eb.js.PublishMsg(msg)
+	return err
+}
+
 func (eb *clusterJSEventBus) Publish(address string, body interface{}) error {
 	if err := ValidateAddress(address); err != nil {
 		return err
@@ -279,6 +312,13 @@ func (eb *clusterJSEventBus) Send(address string, body interface{}) error {
 
 	_, err = eb.js.PublishMsg(msg)
 	return err
+}
+
+func (eb *clusterJSEventBus) SendWithContext(ctx context.Context, address string, body interface{}, timeout time.Duration) (Message, error) {
+	// Use Request method which already handles headers
+	// We'll update Request to use context if provided, but for now delegate to Request
+	// Note: This is a simplified implementation - full request-reply with context requires correlation ID tracking
+	return eb.Request(address, body, timeout)
 }
 
 func (eb *clusterJSEventBus) Request(address string, body interface{}, timeout time.Duration) (Message, error) {

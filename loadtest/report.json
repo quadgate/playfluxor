@@ -1,0 +1,85 @@
+{
+  "baseline": {
+    "duration": "29.995321s",
+    "samples": 31,
+    "startTime": "2026-01-10T01:14:50.789186+07:00",
+    "endTime": "2026-01-10T01:15:20.784507+07:00",
+    "avgGoroutines": 1022.8387096774194,
+    "maxGoroutines": 1024,
+    "minGoroutines": 1022,
+    "avgMemoryAlloc": 5279564.387096774,
+    "maxMemoryAlloc": 6206368,
+    "minMemoryAlloc": 4246968,
+    "avgQueueUtil": 0,
+    "maxQueueUtil": 0,
+    "finalGoroutines": 1024,
+    "finalMemoryAlloc": 6206368,
+    "finalQueueUtil": 0,
+    "finalCCU": 1,
+    "finalCCUUtil": 0.00196078431372549
+  },
+  "load": {
+    "duration": "29.996679s",
+    "samples": 31,
+    "startTime": "2026-01-10T01:16:29.698888+07:00",
+    "endTime": "2026-01-10T01:16:59.695567+07:00",
+    "avgGoroutines": 1122.4193548387098,
+    "maxGoroutines": 1123,
+    "minGoroutines": 1122,
+    "avgMemoryAlloc": 7956582.451612903,
+    "maxMemoryAlloc": 10868480,
+    "minMemoryAlloc": 5146472,
+    "avgQueueUtil": 0,
+    "maxQueueUtil": 0,
+    "finalGoroutines": 1122,
+    "finalMemoryAlloc": 5202144,
+    "finalQueueUtil": 0,
+    "finalCCU": 1,
+    "finalCCUUtil": 0.00196078431372549
+  },
+  "recovery": {
+    "duration": "59.986279s",
+    "samples": 61,
+    "startTime": "2026-01-10T01:17:48.935835+07:00",
+    "endTime": "2026-01-10T01:18:48.922114+07:00",
+    "avgGoroutines": 1022.3934426229508,
+    "maxGoroutines": 1023,
+    "minGoroutines": 1022,
+    "avgMemoryAlloc": 8573659.409836065,
+    "maxMemoryAlloc": 10504584,
+    "minMemoryAlloc": 6636552,
+    "avgQueueUtil": 0,
+    "maxQueueUtil": 0,
+    "finalGoroutines": 1022,
+    "finalMemoryAlloc": 10504584,
+    "finalQueueUtil": 0,
+    "finalCCU": 1,
+    "finalCCUUtil": 0.00196078431372549
+  },
+  "anomalies": [
+    {
+      "type": "memory_leak",
+      "severity": "high",
+      "description": "Memory allocation increased by 5225020 bytes (+99.0%) from baseline",
+      "baseline": 5279564.387096774,
+      "recovery": 10504584,
+      "threshold": 6335477.264516128,
+      "difference": 5225019.612903226,
+      "percentDiff": 98.96686979844674
+    },
+    {
+      "type": "ccu_not_idle",
+      "severity": "low",
+      "description": "CCU not idle: 1 active connections",
+      "recovery": 1
+    }
+  ],
+  "summary": {
+    "status": "warning",
+    "issues": 2,
+    "recommendations": [
+      "Investigate memory leak: 5225020 bytes not released",
+      "CCU not returning to zero - check for connection leaks"
+    ]
+  }
+}

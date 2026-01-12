@@ -84,13 +84,41 @@ dashboard.Register(router, "/admin")  // Routes will be at /admin/dashboard, /ad
 
 The dashboard provides the following endpoints:
 
-- `GET /api/dashboard/metrics` - Returns metrics for all registered executors and worker pools
+- `GET /api/dashboard/metrics` - Returns comprehensive metrics including:
+  - Executor and WorkerPool metrics (existing)
+  - HTTP Server metrics (requests, RPS, queue, CCU)
+  - Profiling metrics (IO/CPU-bound work classification, bottlenecks)
+  - Runtime metrics (goroutines, memory, GC, allocation rate)
 - `GET /api/dashboard/health` - Returns health status with metrics summary
 - `GET /dashboard` - Simple HTML dashboard (fallback UI)
 - `GET /dashboard.js` - Dashboard JavaScript
 - `GET /dashboard.css` - Dashboard CSS
 
 If a prefix is configured, all routes will be prefixed (e.g., `/admin/api/dashboard/metrics`).
+
+### New Metrics Available
+
+The dashboard now includes:
+
+1. **HTTP Server Metrics**
+   - Requests per second (RPS)
+   - Queue length and utilization
+   - Rejected requests (backpressure)
+   - CCU (Concurrent Users) metrics
+   - Worker utilization
+
+2. **Profiling Metrics**
+   - Work classification (IO-bound, CPU-bound, Mixed)
+   - Goroutine statistics by state and work type
+   - Bottleneck detection with recommendations
+   - Anti-pattern detection (mixed work)
+
+3. **Runtime Metrics**
+   - Goroutine count
+   - Memory allocation (current, total, system)
+   - GC statistics (cycles, pause time, rate)
+   - Allocation rate (allocs/sec)
+   - GC rate (GC cycles/sec)
 
 ### Metrics Collection
 
@@ -139,6 +167,27 @@ concurrency.RegisterWorkerPool("my-worker-pool", pool)
 ```
 
 Metrics will automatically be collected and available via the `/api/dashboard/metrics` endpoint.
+
+### Auto-Registration of HTTP Servers
+
+HTTP servers (FastHTTPServer) are automatically registered with the dashboard when created. The dashboard will:
+- Collect HTTP server metrics (RPS, queue, CCU, etc.)
+- Start profiling system automatically
+- Track work classification and bottlenecks
+
+No manual registration needed - just create FastHTTPServer and it will appear in the dashboard.
+
+### Manual Registration (Optional)
+
+If you need to register HTTP servers manually or with custom names:
+
+```go
+import "github.com/fluxorio/fluxor/pkg/web/dashboard"
+
+// Register with custom name
+server := web.NewFastHTTPServer(gocmd, config)
+dashboard.RegisterHTTPServerForMetrics("my-api-server", server)
+```
 
 ## Examples
 

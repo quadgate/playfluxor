@@ -35,11 +35,12 @@ type Envelope struct {
 ## Key Extraction Priority
 
 Routing key is extracted in this order:
-1. `Envelope.Key` field (explicit)
-2. `Meta["X-Route-Key"]`
-3. `Meta["X-User-ID"]`
-4. `Meta["X-Session-ID"]`
-5. `Meta["X-Request-ID"]`
+1. `Envelope.Key` field (explicit - highest priority)
+2. `Meta["X-Route-Key"]` (explicit routing key)
+3. `Meta["X-Flox-ID"]` (universal routing ID - aggregate ID, stream ID, entity ID, etc.)
+4. `Meta["X-User-ID"]` (user-based routing)
+5. `Meta["X-Session-ID"]` (session-based routing)
+6. `Meta["X-Request-ID"]` (request-based routing - lowest priority)
 
 If no key found → round-robin routing.
 

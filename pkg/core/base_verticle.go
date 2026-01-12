@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"runtime"
 	"sync"
 	"time"
 
@@ -28,6 +29,10 @@ type BaseVerticle struct {
 	// Event loop for this verticle (sequential processing)
 	// Each verticle has its own event loop - events are processed sequentially
 	eventLoop concurrency.Executor
+
+	// Worker pool for blocking work (CPU-bound operations)
+	// Separated from event loop to ensure event loop never blocks > 20µs
+	workerPool concurrency.WorkerPool
 
 	// State management
 	mu      sync.RWMutex
@@ -85,6 +90,18 @@ func (bv *BaseVerticle) Start(ctx FluxorContext) error {
 	}
 	bv.eventLoop = concurrency.NewExecutor(gocmdCtx, eventLoopConfig)
 
+	// Create worker pool for blocking work (CPU-bound operations)
+	// Event loop should only do IO + dispatch (< 20µs per task)
+	// Blocking work goes to worker pool
+	workerPoolConfig := concurrency.WorkerPoolConfig{
+		Workers:   runtime.NumCPU(), // Use CPU cores for worker pool
+		QueueSize: 1000,             // Queue size for blocking tasks
+	}
+	bv.workerPool = concurrency.NewWorkerPool(gocmdCtx, workerPoolConfig)
+	if err := bv.workerPool.Start(); err != nil {
+		return err
+	}
+
 	bv.started = true
 	return nil
 }
@@ -116,6 +133,14 @@ func (bv *BaseVerticle) Stop(ctx FluxorContext) error {
 		_ = bv.eventLoop.Shutdown(shutdownCtx)
 		cancel()
 		bv.eventLoop = nil
+	}
+
+	// Shutdown worker pool gracefully
+	if bv.workerPool != nil {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = bv.workerPool.Stop(shutdownCtx)
+		cancel()
+		bv.workerPool = nil
 	}
 
 	bv.stopped = true

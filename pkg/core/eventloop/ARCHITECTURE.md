@@ -75,7 +75,8 @@ func (s *Service) HandleRequest(ctx context.Context, req *pb.Request) (*pb.Respo
 ### 2. Dispatcher Layer
 
 **Key Extraction:**
-- Priority: `X-Route-Key` > `X-User-ID` > `X-Session-ID` > `X-Request-ID`
+- Priority: `X-Route-Key` > `X-Flox-ID` > `X-User-ID` > `X-Session-ID` > `X-Request-ID`
+- FloxID is a universal routing identifier (aggregate ID, stream ID, entity ID, etc.)
 - If no key found → round-robin
 
 **Hash Routing:**

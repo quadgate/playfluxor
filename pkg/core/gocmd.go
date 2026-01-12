@@ -17,6 +17,11 @@ type GoCMD interface {
 	// DeployVerticle deploys a verticle
 	DeployVerticle(verticle Verticle) (string, error)
 
+	// DeployService deploys a service (convenience method for BaseService)
+	// Services are verticles, so this is equivalent to DeployVerticle but provides
+	// a more semantic API for service deployment
+	DeployService(service *BaseService) (string, error)
+
 	// UndeployVerticle undeploys a verticle
 	UndeployVerticle(deploymentID string) error
 
@@ -177,6 +182,17 @@ func (g *gocmd) DeployVerticle(verticle Verticle) (string, error) {
 		g.mu.Unlock()
 		return string(deploymentID), timeoutErr
 	}
+}
+
+func (g *gocmd) DeployService(service *BaseService) (string, error) {
+	// Fail-fast: validate service immediately
+	if service == nil {
+		return "", &EventBusError{Code: "INVALID_INPUT", Message: "service cannot be nil"}
+	}
+
+	// Services are verticles (BaseService extends BaseVerticle)
+	// Deploy as verticle - services use the same deployment mechanism
+	return g.DeployVerticle(service)
 }
 
 func (g *gocmd) UndeployVerticle(deploymentID string) error {

@@ -15,6 +15,14 @@ import (
 	"github.com/valyala/fasthttp"
 )
 
+// clampToZero clamps value to 0 if negative (prevents negative CCU display)
+func clampToZero(value int) int {
+	if value < 0 {
+		return 0
+	}
+	return value
+}
+
 // FastHTTPServer implements Server using fasthttp for high performance
 // Uses Executor and Mailbox abstractions to hide Go concurrency primitives
 // Extends BaseServer for common lifecycle management
@@ -33,6 +41,8 @@ type FastHTTPServer struct {
 	totalRequests      int64 // Atomic counter for total requests
 	successfulRequests int64 // Atomic counter for successful requests (200-299)
 	errorRequests      int64 // Atomic counter for error requests (500-599)
+	bytesSent          int64 // Atomic counter for bytes sent (network output)
+	bytesReceived      int64 // Atomic counter for bytes received (network input)
 	// Backpressure controller for CCU-based limiting
 	backpressure *BackpressureController
 	// Start workers once (constructor and Start() might both call it).
@@ -455,7 +465,67 @@ func NewFastHTTPServer(gocmd core.GoCMD, config *FastHTTPServerConfig) *FastHTTP
 	// Start request processing workers using Executor (hides goroutine creation)
 	s.startRequestWorkers()
 
+	// Auto-register with dashboard metrics collector (if available)
+	// Registration is done via dashboard package to avoid circular dependency
+	// Users can call dashboard.RegisterHTTPServerForMetrics() manually if needed
+	registerHTTPServerForMetrics(s)
+
 	return s
+}
+
+// registerHTTPServerForMetrics registers the server with dashboard metrics collector
+// This function uses a registration callback to avoid circular dependency
+func registerHTTPServerForMetrics(server *FastHTTPServer) {
+	// Use registration callback if available
+	// This is set by dashboard package via init() to avoid circular dependency
+	if httpServerRegistrar != nil {
+		httpServerRegistrar(server)
+	}
+}
+
+// httpServerRegistrar is set by dashboard package to register servers
+var httpServerRegistrar func(*FastHTTPServer)
+
+// SetHTTPServerRegistrar sets the function to register HTTP servers with dashboard
+// This is called by dashboard package to enable auto-registration
+func SetHTTPServerRegistrar(registrar func(*FastHTTPServer)) {
+	httpServerRegistrar = registrar
+}
+
+// GetHTTPServerMetrics returns metrics data for dashboard integration
+// This allows dashboard package to get metrics without importing web package
+func (s *FastHTTPServer) GetHTTPServerMetrics() HTTPServerMetricsData {
+	metrics := s.Metrics()
+	return HTTPServerMetricsData{
+		QueuedRequests:     metrics.QueuedRequests,
+		RejectedRequests:   metrics.RejectedRequests,
+		TotalRequests:      metrics.TotalRequests,
+		SuccessfulRequests: metrics.SuccessfulRequests,
+		ErrorRequests:      metrics.ErrorRequests,
+		QueueCapacity:      metrics.QueueCapacity,
+		QueueUtilization:   metrics.QueueUtilization,
+		Workers:            metrics.Workers,
+		CurrentCCU:         metrics.CurrentCCU,
+		CCUUtilization:     metrics.CCUUtilization,
+		BytesSent:          metrics.BytesSent,
+		BytesReceived:      metrics.BytesReceived,
+	}
+}
+
+// HTTPServerMetricsData contains metrics data for dashboard
+type HTTPServerMetricsData struct {
+	QueuedRequests     int64
+	RejectedRequests   int64
+	TotalRequests      int64
+	SuccessfulRequests int64
+	ErrorRequests      int64
+	QueueCapacity      int
+	QueueUtilization   float64
+	Workers            int
+	CurrentCCU         int
+	CCUUtilization     float64
+	BytesSent          int64
+	BytesReceived      int64
 }
 
 // NewFastHTTPServerTLS creates a new fasthttp server with TLS/HTTPS support
@@ -646,11 +716,13 @@ func (s *FastHTTPServer) Metrics() ServerMetrics {
 		Workers:            s.workers,
 		QueueUtilization:   queueUtil,
 		NormalCCU:          normalCapacity, // Normal capacity (target utilization, e.g., 67%)
-		CurrentCCU:         int(bpMetrics.CurrentLoad),
+		CurrentCCU:         clampToZero(int(bpMetrics.CurrentLoad)), // Clamp to 0 to prevent negative values
 		CCUUtilization:     bpMetrics.Utilization, // Utilization relative to normal capacity
 		TotalRequests:      atomic.LoadInt64(&s.totalRequests),
 		SuccessfulRequests: atomic.LoadInt64(&s.successfulRequests),
 		ErrorRequests:      atomic.LoadInt64(&s.errorRequests),
+		BytesSent:          atomic.LoadInt64(&s.bytesSent),
+		BytesReceived:      atomic.LoadInt64(&s.bytesReceived),
 	}
 }
 
@@ -667,6 +739,8 @@ type ServerMetrics struct {
 	TotalRequests      int64   // Total requests processed (successful + rejected)
 	SuccessfulRequests int64   // Total successful requests (200-299)
 	ErrorRequests      int64   // Total error requests (500-599)
+	BytesSent          int64   // Total bytes sent (network output)
+	BytesReceived      int64   // Total bytes received (network input)
 }
 
 // handleRequest is the main request handler - non-blocking, queues to workers
@@ -876,6 +950,13 @@ func (s *FastHTTPServer) processRequest(ctx *fasthttp.RequestCtx) {
 
 	// Track request metrics
 	atomic.AddInt64(&s.totalRequests, 1)
+	
+	// Track bytes received (request body + headers including request line)
+	// Header.Header() returns the complete HTTP header including request line (GET /path HTTP/1.1)
+	requestHeaderBytes := len(ctx.Request.Header.Header())
+	requestBodyBytes := len(ctx.Request.Body())
+	requestBytes := requestHeaderBytes + requestBodyBytes
+	atomic.AddInt64(&s.bytesReceived, int64(requestBytes))
 
 	// Route request - errors are propagated immediately (fail-fast)
 	s.router.ServeFastHTTP(reqCtx)
@@ -883,6 +964,12 @@ func (s *FastHTTPServer) processRequest(ctx *fasthttp.RequestCtx) {
 	// Track response status
 	statusCode := ctx.Response.StatusCode()
 	bodyLen := len(ctx.Response.Body())
+	
+	// Track bytes sent (response body + headers including status line)
+	// Header.Header() returns the complete HTTP header including status line (HTTP/1.1 200 OK)
+	responseHeaderBytes := len(ctx.Response.Header.Header())
+	responseBytes := bodyLen + responseHeaderBytes
+	atomic.AddInt64(&s.bytesSent, int64(responseBytes))
 	s.Logger().Info(fmt.Sprintf("request completed: %s %s -> status=%d body_len=%d (request_id=%s)", method, path, statusCode, bodyLen, requestID))
 
 	if bodyLen == 0 && statusCode == 200 {
@@ -1005,11 +1092,171 @@ func (c *FastRequestContext) RequestID() string {
 	return c.requestID
 }
 
-// Context returns a context with request ID
+// UserID extracts UserID from request
+// Priority: 1. JWT Claims (if JWT middleware was used) > 2. Request Context (if set by middleware) > 3. HTTP Header (X-User-ID)
+// UserID is used for EventLoop routing (same user → same EventLoop)
+func (c *FastRequestContext) UserID() string {
+	// Priority 1: JWT Claims (if JWT middleware was used)
+	// Try common JWT claim keys: "user", "jwt", "claims"
+	// Use dynamic import to avoid circular dependency - try to extract from claims directly
+	jwtKeys := []string{"user", "jwt", "claims"}
+	for _, key := range jwtKeys {
+		if userID := c.getUserIDFromJWTClaims(key); userID != "" {
+			return userID
+		}
+	}
+
+	// Priority 2: Request Context (if set by middleware)
+	if userID, ok := c.Get("user_id").(string); ok && userID != "" {
+		return userID
+	}
+
+	// Priority 3: HTTP Header
+	if userID := string(c.RequestCtx.Request.Header.Peek("X-User-ID")); userID != "" {
+		return userID
+	}
+
+	return ""
+}
+
+// getUserIDFromJWTClaims attempts to extract UserID from JWT claims stored in context
+// This method handles various JWT claim formats without importing auth package (to avoid circular dependency)
+func (c *FastRequestContext) getUserIDFromJWTClaims(key string) string {
+	// Check if claims exist in context
+	claimsInterface := c.Get(key)
+	if claimsInterface == nil {
+		return ""
+	}
+
+	// Try to extract user_id from various claim formats
+	// Handle map[string]interface{} (common JWT claims format)
+	if claimsMap, ok := claimsInterface.(map[string]interface{}); ok {
+		// Try common claim names: user_id, sub (JWT standard "subject"), id
+		if userID, ok := claimsMap["user_id"].(string); ok && userID != "" {
+			return userID
+		}
+		if userID, ok := claimsMap["sub"].(string); ok && userID != "" {
+			return userID
+		}
+		if userID, ok := claimsMap["id"].(string); ok && userID != "" {
+			return userID
+		}
+	}
+
+	// Handle jwt.MapClaims (type assertion may fail, but try)
+	// Note: We can't import jwt package here to avoid circular dependency
+	// But jwt.MapClaims is essentially map[string]interface{}, so the above should work
+
+	return ""
+}
+
+// FloxID extracts FloxID (Stream ID) from request
+// Priority: 1. Header (X-Flox-ID) > 2. Path params (streamId, orderId, aggregateId, etc.) > 3. Context (if already set)
+// FloxID is used for EventLoop routing (same stream → same EventLoop)
+func (c *FastRequestContext) FloxID() string {
+	// Priority 1: Check header X-Flox-ID
+	if floxid := string(c.RequestCtx.Request.Header.Peek("X-Flox-ID")); floxid != "" {
+		return floxid
+	}
+
+	// Priority 2: Check path params (common stream ID param names)
+	// Check in order: streamId, orderId, aggregateId, entityId, id
+	streamIDParams := []string{"streamId", "orderId", "aggregateId", "entityId", "id"}
+	for _, param := range streamIDParams {
+		if val := c.Params[param]; val != "" {
+			return val
+		}
+	}
+
+	// Priority 3: Check if FloxID already set in context (from middleware or previous extraction)
+	if c.GoCMD != nil {
+		if floxid := core.GetFloxID(c.GoCMD.Context()); floxid != "" {
+			return floxid
+		}
+	}
+
+	return ""
+}
+
+// Context returns a context with request ID, FloxID, and UserID (if available)
+// FloxID and UserID are automatically extracted and set in context for EventBus routing
 func (c *FastRequestContext) Context() context.Context {
 	ctx := context.Background()
 	if c.requestID != "" {
 		ctx = core.WithRequestID(ctx, c.requestID)
 	}
+	
+	// Auto-extract and set FloxID for EventBus routing (highest priority)
+	if floxid := c.FloxID(); floxid != "" {
+		ctx = core.WithFloxID(ctx, floxid)
+	}
+	
+	// Note: UserID is passed via headers, not context, to maintain compatibility
+	// EventBus will extract UserID from headers in GetRoutingHeaders()
+	
 	return ctx
+}
+
+// GetRoutingHeaders extracts all routing headers for EventBus routing
+// Returns map with: X-Flox-ID, X-User-ID, X-Session-ID, X-Request-ID, X-Route-Key
+// UserID is extracted using UserID() method (JWT > Context > Header priority)
+func (c *FastRequestContext) GetRoutingHeaders() map[string]string {
+	headers := make(map[string]string)
+	
+	// Extract FloxID (highest priority for routing)
+	if floxid := c.FloxID(); floxid != "" {
+		headers["X-Flox-ID"] = floxid
+	}
+	
+	// Extract UserID using UserID() method (JWT > Context > Header priority)
+	if userID := c.UserID(); userID != "" {
+		headers["X-User-ID"] = userID
+	}
+	
+	// Extract other routing headers
+	if sessionID, ok := c.Get("session_id").(string); ok && sessionID != "" {
+		headers["X-Session-ID"] = sessionID
+	} else if sessionID := string(c.RequestCtx.Request.Header.Peek("X-Session-ID")); sessionID != "" {
+		headers["X-Session-ID"] = sessionID
+	}
+	
+	if requestID := c.RequestID(); requestID != "" {
+		headers["X-Request-ID"] = requestID
+	}
+	
+	if routeKey := string(c.RequestCtx.Request.Header.Peek("X-Route-Key")); routeKey != "" {
+		headers["X-Route-Key"] = routeKey
+	}
+	
+	return headers
+}
+
+// PublishWithRouting publishes a message to EventBus with automatic routing
+// FloxID is automatically extracted and set in context for EventLoop routing
+// Same stream ID → same EventLoop (sequential processing, event ordering preserved)
+func (c *FastRequestContext) PublishWithRouting(address string, body interface{}) error {
+	if c.EventBus == nil {
+		return fmt.Errorf("EventBus is not available")
+	}
+	
+	// Get context with FloxID automatically set
+	ctx := c.Context()
+	
+	// Publish - FloxID from context will be used for routing (highest priority)
+	return c.EventBus.PublishWithContext(ctx, address, body)
+}
+
+// SendWithRouting sends a request-reply message to EventBus with automatic routing
+// FloxID is automatically extracted and set in context for EventLoop routing
+// Returns reply message or error
+func (c *FastRequestContext) SendWithRouting(address string, body interface{}, timeout time.Duration) (core.Message, error) {
+	if c.EventBus == nil {
+		return nil, fmt.Errorf("EventBus is not available")
+	}
+	
+	// Get context with FloxID automatically set
+	ctx := c.Context()
+	
+	// Send - FloxID from context will be used for routing (highest priority)
+	return c.EventBus.SendWithContext(ctx, address, body, timeout)
 }

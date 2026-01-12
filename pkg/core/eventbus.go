@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -133,6 +134,16 @@ type EventBus interface {
 	// Body is automatically encoded as protobuf (if proto.Message) or JSON if not already []byte.
 	// Returns error if address is invalid, no handlers, timeout exceeded, or encoding fails.
 	Request(address string, body interface{}, timeout time.Duration) (Message, error)
+
+	// PublishWithContext publishes a message using the provided context for routing.
+	// FloxID from context has highest priority for EventLoop routing.
+	// Body is automatically encoded as protobuf (if proto.Message) or JSON if not already []byte.
+	PublishWithContext(ctx context.Context, address string, body interface{}) error
+
+	// SendWithContext sends a point-to-point message using the provided context for routing.
+	// FloxID from context has highest priority for EventLoop routing.
+	// Body is automatically encoded as protobuf (if proto.Message) or JSON if not already []byte.
+	SendWithContext(ctx context.Context, address string, body interface{}, timeout time.Duration) (Message, error)
 
 	// Consumer creates a consumer for the given address.
 	//

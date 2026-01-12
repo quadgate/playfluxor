@@ -8,8 +8,8 @@
     "readTimeoutSec": 10,
     "writeTimeoutSec": 10,
     "maxConns": 50000,
-    "readBufferSize": 8192,
-    "writeBufferSize": 8192,
+    "readBufferSize": 65536,
+    "writeBufferSize": 65536,
     "configMode": "target-rps"
   },
   "tls": {
@@ -26,5 +26,10 @@
   "service": {
     "name": "quadgate_io",
     "version": "1.0.0"
+  },
+  "dashboard": {
+    "enabled": true,
+    "address": "",
+    "prefix": ""
   }
 }

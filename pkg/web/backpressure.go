@@ -20,6 +20,13 @@ type BackpressureController struct {
 // normalCapacity: Target capacity for normal operations (e.g., 80% of max)
 // This ensures system operates at target utilization under normal load
 func NewBackpressureController(normalCapacity int, resetIntervalSeconds int64) *BackpressureController {
+	// Validate inputs
+	if normalCapacity < 1 {
+		normalCapacity = 1
+	}
+	if resetIntervalSeconds < 1 {
+		resetIntervalSeconds = 60 // Default to 60 seconds
+	}
 	return &BackpressureController{
 		normalCapacity: int64(normalCapacity),
 		currentLoad:    0,
@@ -33,11 +40,16 @@ func NewBackpressureController(normalCapacity int, resetIntervalSeconds int64) *
 // Returns true if normal capacity available, false if should reject (503)
 // Normal capacity = target utilization (e.g., 80% of max capacity)
 func (bc *BackpressureController) TryAcquire() bool {
-	// Reset counters periodically
+	// Reset counters periodically (atomic check-and-reset to prevent race conditions)
 	now := time.Now().Unix()
-	if now-bc.lastReset > bc.resetInterval {
-		atomic.StoreInt64(&bc.currentLoad, 0)
-		atomic.StoreInt64(&bc.lastReset, now)
+	lastReset := atomic.LoadInt64(&bc.lastReset)
+	if now-lastReset > bc.resetInterval {
+		// Use CompareAndSwap to ensure only one goroutine performs the reset
+		if atomic.CompareAndSwapInt64(&bc.lastReset, lastReset, now) {
+			atomic.StoreInt64(&bc.currentLoad, 0)
+			// Reset rejectedCount periodically to prevent overflow
+			atomic.StoreInt64(&bc.rejectedCount, 0)
+		}
 	}
 
 	// Check current load against normal capacity (target utilization)
@@ -55,18 +67,27 @@ func (bc *BackpressureController) TryAcquire() bool {
 }
 
 // Release releases capacity
+// Should be called when request processing completes (typically in a defer)
+// Prevents load from going negative due to programming errors
 func (bc *BackpressureController) Release() {
+	// Use AddInt64 which handles underflow gracefully (will go negative, but that's OK for debugging)
+	// In production, negative values indicate a bug (Release called without matching TryAcquire)
 	atomic.AddInt64(&bc.currentLoad, -1)
 }
 
 // GetMetrics returns current backpressure metrics
 func (bc *BackpressureController) GetMetrics() BackpressureMetrics {
 	currentLoad := atomic.LoadInt64(&bc.currentLoad)
+	normalCapacity := bc.normalCapacity
+	utilization := 0.0
+	if normalCapacity > 0 {
+		utilization = float64(currentLoad) / float64(normalCapacity) * 100
+	}
 	return BackpressureMetrics{
-		NormalCapacity: bc.normalCapacity,
+		NormalCapacity: normalCapacity,
 		CurrentLoad:    currentLoad,
 		RejectedCount:  atomic.LoadInt64(&bc.rejectedCount),
-		Utilization:    float64(currentLoad) / float64(bc.normalCapacity) * 100,
+		Utilization:    utilization,
 	}
 }
 

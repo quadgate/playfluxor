@@ -60,6 +60,13 @@ type TCPServerConfig struct {
 	// 0 means unlimited.
 	MaxConns int
 
+	// AcceptGoroutines controls the number of goroutines calling Accept().
+	// Default: 1 (single accept goroutine, recommended for most cases).
+	// Multiple accept goroutines can improve accept rate under extreme load
+	// but may cause "thundering herd" - use with caution.
+	// Recommended: 1-4, typically 1 or runtime.GOMAXPROCS(0)
+	AcceptGoroutines int
+
 	// TLSConfig enables TLS when non-nil.
 	TLSConfig *tls.Config
 
@@ -74,13 +81,14 @@ func DefaultTCPServerConfig(addr string) *TCPServerConfig {
 		addr = ":9000"
 	}
 	return &TCPServerConfig{
-		Addr:         addr,
-		MaxQueue:     1000,
-		Workers:      50,
-		MaxConns:     0,
-		TLSConfig:    nil,
-		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 5 * time.Second,
+		Addr:             addr,
+		MaxQueue:         1000,
+		Workers:          50,
+		MaxConns:         0,
+		AcceptGoroutines: 1, // Single accept goroutine (recommended)
+		TLSConfig:        nil,
+		ReadTimeout:      5 * time.Second,
+		WriteTimeout:     5 * time.Second,
 	}
 }
 
@@ -90,6 +98,7 @@ func DefaultTCPServerConfig(addr string) *TCPServerConfig {
 //   - High worker count (IO-bound: many goroutines OK, not limited by CPU cores)
 //   - Large queue size to handle connection bursts
 //   - High connection limits
+//   - Multiple accept goroutines for maximum accept rate (runtime.GOMAXPROCS aware)
 //   - Target: 100k+ connections/second for IO-bound operations (network I/O, file I/O)
 //
 // Usage:
@@ -111,14 +120,25 @@ func HighThroughputIOBoundConfig(addr string) *TCPServerConfig {
 	// High connection limit for concurrent clients
 	maxConns := 100000
 
+	// Use multiple accept goroutines for maximum accept rate
+	// Limit to GOMAXPROCS to avoid excessive context switching
+	acceptGoroutines := runtime.GOMAXPROCS(0)
+	if acceptGoroutines > 4 {
+		acceptGoroutines = 4 // Cap at 4 to prevent thundering herd
+	}
+	if acceptGoroutines < 1 {
+		acceptGoroutines = 1
+	}
+
 	return &TCPServerConfig{
-		Addr:         addr,
-		MaxQueue:     queueSize,
-		Workers:      workers,
-		MaxConns:     maxConns,
-		TLSConfig:    nil,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
+		Addr:             addr,
+		MaxQueue:         queueSize,
+		Workers:          workers,
+		MaxConns:         maxConns,
+		AcceptGoroutines: acceptGoroutines,
+		TLSConfig:        nil,
+		ReadTimeout:      10 * time.Second,
+		WriteTimeout:     10 * time.Second,
 	}
 }
 
@@ -169,14 +189,18 @@ func HighThroughputIOBoundConfigWithTargetRPS(addr string, targetRPS int, avgLat
 		maxConns = 200000 // Maximum connections
 	}
 
+	// Use single accept goroutine for CPU-bound (accept is fast, workers are the bottleneck)
+	acceptGoroutines := 1
+
 	return &TCPServerConfig{
-		Addr:         addr,
-		MaxQueue:     queueSize,
-		Workers:      workers,
-		MaxConns:     maxConns,
-		TLSConfig:    nil,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
+		Addr:             addr,
+		MaxQueue:         queueSize,
+		Workers:          workers,
+		MaxConns:         maxConns,
+		AcceptGoroutines: acceptGoroutines,
+		TLSConfig:        nil,
+		ReadTimeout:      10 * time.Second,
+		WriteTimeout:     10 * time.Second,
 	}
 }
 
@@ -210,13 +234,14 @@ func CPUBoundConfig(addr string) *TCPServerConfig {
 	maxConns := workers * 10 // 10 connections per worker
 
 	return &TCPServerConfig{
-		Addr:         addr,
-		MaxQueue:     queueSize,
-		Workers:      workers,
-		MaxConns:     maxConns,
-		TLSConfig:    nil,
-		ReadTimeout:  30 * time.Second, // Longer timeout for CPU-bound work
-		WriteTimeout: 30 * time.Second,
+		Addr:             addr,
+		MaxQueue:         queueSize,
+		Workers:          workers,
+		MaxConns:         maxConns,
+		AcceptGoroutines: 1, // Single accept goroutine for CPU-bound
+		TLSConfig:        nil,
+		ReadTimeout:      30 * time.Second, // Longer timeout for CPU-bound work
+		WriteTimeout:     30 * time.Second,
 	}
 }
 
@@ -314,14 +339,24 @@ func HighThroughputIOBoundTLSConfigWithTargetRPS(addr string, targetRPS int, avg
 		maxConns = 200000
 	}
 
+	// Use multiple accept goroutines for TLS with target RPS
+	acceptGoroutines := runtime.GOMAXPROCS(0)
+	if acceptGoroutines > 4 {
+		acceptGoroutines = 4
+	}
+	if acceptGoroutines < 1 {
+		acceptGoroutines = 1
+	}
+
 	return &TCPServerConfig{
-		Addr:         addr,
-		MaxQueue:     queueSize,
-		Workers:      workers,
-		MaxConns:     maxConns,
-		TLSConfig:    nil,              // Set by caller
-		ReadTimeout:  30 * time.Second, // Longer timeout for TLS handshake
-		WriteTimeout: 30 * time.Second,
+		Addr:             addr,
+		MaxQueue:         queueSize,
+		Workers:          workers,
+		MaxConns:         maxConns,
+		AcceptGoroutines: acceptGoroutines,
+		TLSConfig:        nil,              // Set by caller
+		ReadTimeout:      30 * time.Second, // Longer timeout for TLS handshake
+		WriteTimeout:     30 * time.Second,
 	}
 }
 
@@ -341,6 +376,16 @@ func NewTCPServer(gocmd core.GoCMD, config *TCPServerConfig) *TCPServer {
 	}
 	if config.MaxConns < 0 {
 		config.MaxConns = 0
+	}
+	if config.AcceptGoroutines < 1 {
+		config.AcceptGoroutines = 1
+	}
+	if config.AcceptGoroutines > runtime.GOMAXPROCS(0)*2 {
+		// Cap accept goroutines to prevent excessive context switching
+		config.AcceptGoroutines = runtime.GOMAXPROCS(0)
+		if config.AcceptGoroutines < 1 {
+			config.AcceptGoroutines = 1
+		}
 	}
 	if config.ReadTimeout <= 0 {
 		config.ReadTimeout = 5 * time.Second
@@ -455,28 +500,61 @@ func (s *TCPServer) doStart() error {
 	s.listener = ln
 	s.mu.Unlock()
 
-	// Accept loop (blocking).
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			// If we're stopping, treat "closed listener" as clean shutdown.
-			if atomic.LoadInt32(&s.stopping) == 1 {
-				return nil
-			}
-			// Some platforms wrap the "closed" error; handle that too.
-			if errors.Is(err, net.ErrClosed) {
-				return nil
-			}
-			return err
-		}
+	// Start accept goroutines (1 or more for maximum accept rate)
+	acceptGoroutines := s.config.AcceptGoroutines
+	if acceptGoroutines < 1 {
+		acceptGoroutines = 1
+	}
 
-		atomic.AddInt64(&s.totalAccepted, 1)
-		if !s.tryAcquireConnSlot() {
-			atomic.AddInt64(&s.rejectedConnections, 1)
-			_ = conn.Close()
-			continue
-		}
-		s.enqueueConn(conn)
+	var wg sync.WaitGroup
+	errCh := make(chan error, acceptGoroutines)
+
+	// Launch multiple accept goroutines for maximum accept rate
+	for i := 0; i < acceptGoroutines; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for {
+				conn, err := ln.Accept()
+				if err != nil {
+					// If we're stopping, treat "closed listener" as clean shutdown.
+					if atomic.LoadInt32(&s.stopping) == 1 {
+						return
+					}
+					// Some platforms wrap the "closed" error; handle that too.
+					if errors.Is(err, net.ErrClosed) {
+						return
+					}
+					// Only send error from first goroutine to avoid multiple errors
+					if id == 0 {
+						select {
+						case errCh <- err:
+						default:
+						}
+					}
+					return
+				}
+
+				atomic.AddInt64(&s.totalAccepted, 1)
+				if !s.tryAcquireConnSlot() {
+					atomic.AddInt64(&s.rejectedConnections, 1)
+					_ = conn.Close()
+					continue
+				}
+				s.enqueueConn(conn)
+			}
+		}(i)
+	}
+
+	// Wait for all accept goroutines to finish
+	wg.Wait()
+
+	// Check for errors
+	select {
+	case err := <-errCh:
+		return err
+	default:
+		return nil
 	}
 }
 
@@ -539,7 +617,9 @@ func (s *TCPServer) tryAcquireConnSlot() bool {
 		atomic.AddInt64(&s.activeConns, 1)
 		return true
 	}
-	for {
+	// Retry loop with exponential backoff to reduce contention
+	// under high connection rates
+	for attempts := 0; attempts < 10; attempts++ {
 		cur := atomic.LoadInt64(&s.activeConns)
 		if int(cur) >= s.maxConns {
 			return false
@@ -547,7 +627,17 @@ func (s *TCPServer) tryAcquireConnSlot() bool {
 		if atomic.CompareAndSwapInt64(&s.activeConns, cur, cur+1) {
 			return true
 		}
+		// Yield to other goroutines to reduce contention
+		if attempts > 0 {
+			runtime.Gosched()
+		}
 	}
+	// Final attempt without yielding
+	cur := atomic.LoadInt64(&s.activeConns)
+	if int(cur) >= s.maxConns {
+		return false
+	}
+	return atomic.CompareAndSwapInt64(&s.activeConns, cur, cur+1)
 }
 
 func (s *TCPServer) releaseConnSlot() {

@@ -127,6 +127,148 @@ vertx.DeployVerticle(service)
 
 ---
 
+## Service Communication Patterns
+
+### EventBus Pattern (Recommended)
+
+**EventBus is the recommended, most stable, and principled pattern** for service communication in Fluxor. It aligns with event-driven architecture principles and provides the best foundation for scalable, maintainable systems.
+
+#### Why EventBus is Preferred
+
+- **Decoupling**: Services communicate via addresses, not direct references
+- **Location transparency**: Services can be local or distributed (NATS/clustered)
+- **Reactor isolation**: Handlers execute on event loops
+- **No shared mutable state**: Communication via immutable messages
+- **Backpressure handling**: Built-in queue management
+- **Testability**: Easy to mock/test
+- **Scalability**: Can distribute without code changes
+
+#### EventBus Pattern Example
+
+```go
+// Step 1: Define service using BaseService
+type UserService struct {
+    *core.BaseService
+    users map[string]map[string]interface{}
+}
+
+func (s *UserService) doHandleRequest(ctx core.FluxorContext, msg core.Message) error {
+    request := msg.Body().(map[string]interface{})
+    userID := request["userID"].(string)
+    user, exists := s.users[userID]
+    if !exists {
+        return s.Fail(msg, 404, "User not found")
+    }
+    return s.Reply(msg, user)
+}
+
+// Step 2: Deploy service
+service := &UserService{
+    BaseService: core.NewBaseService("user-service", "user.service"),
+}
+gocmd.DeployVerticle(service)
+
+// Step 3: Verticle calls service via EventBus
+type APIVerticle struct {
+    *core.BaseVerticle
+}
+
+func (v *APIVerticle) doStart(ctx core.FluxorContext) error {
+    consumer := v.Consumer("api.request")
+    consumer.Handler(func(ctx core.FluxorContext, msg core.Message) error {
+        request := msg.Body().(map[string]interface{})
+        userID := request["userID"].(string)
+        
+        // Call service via EventBus (request-reply pattern)
+        reply, err := v.Request("user.service", map[string]interface{}{
+            "userID": userID,
+        }, 5*time.Second)
+        if err != nil {
+            return msg.Fail(502, "Service unavailable: "+err.Error())
+        }
+        
+        var user map[string]interface{}
+        reply.DecodeBody(&user)
+        return msg.Reply(user)
+    })
+    return nil
+}
+```
+
+### Direct Injection Pattern (Acceptable for Simple Cases)
+
+Direct injection (constructor or field injection) is **acceptable** for simple cases but is **not the recommended pattern** for production, scalable systems.
+
+#### When Direct Injection is Acceptable
+
+- Simple, single-process applications that will never need distribution
+- Tightly coupled components that are always deployed together
+- Legacy code migration where refactoring to EventBus is not feasible
+
+#### Direct Injection Limitations
+
+- **Tight coupling**: Verticles depend on concrete service types
+- **Testing challenges**: Requires real service instances
+- **No distribution**: Cannot distribute services across nodes
+- **Violates event-driven principles**: Direct method calls instead of message passing
+- **Shared mutable state risks**: Services may share state with verticles
+
+#### Direct Injection Example
+
+```go
+// Service (not using BaseService)
+type URLShortenerService struct {
+    db *sql.DB
+}
+
+func NewURLShortenerService(db *sql.DB) *URLShortenerService {
+    return &URLShortenerService{db: db}
+}
+
+// Verticle with direct injection
+type APIVerticle struct {
+    service *URLShortenerService  // Direct reference
+    port    string
+}
+
+func NewAPIVerticle(service *URLShortenerService, port string) *APIVerticle {
+    return &APIVerticle{
+        service: service,  // Direct injection
+        port:    port,
+    }
+}
+
+func (v *APIVerticle) Start(ctx core.FluxorContext) error {
+    // Use service directly
+    shortURL, err := v.service.ShortenURL(ctx.Context(), url, customCode)
+    // ...
+}
+```
+
+### Comparison
+
+| Aspect | EventBus Pattern | Direct Injection |
+|--------|-----------------|------------------|
+| **Decoupling** | ✅ High (address-based) | ❌ Low (type-based) |
+| **Location Transparency** | ✅ Yes (local/distributed) | ❌ No (single process) |
+| **Reactor Isolation** | ✅ Yes (event loops) | ⚠️ Depends on implementation |
+| **Shared State** | ✅ No (immutable messages) | ❌ Yes (shared references) |
+| **Backpressure** | ✅ Built-in | ❌ Manual handling |
+| **Testability** | ✅ Easy (mock EventBus) | ❌ Hard (real instances) |
+| **Scalability** | ✅ Horizontal scaling | ❌ Vertical only |
+| **Distribution** | ✅ Yes (NATS/clustered) | ❌ No |
+| **Recommended For** | ✅ Production, scalable systems | ⚠️ Simple, single-process apps |
+
+### Summary
+
+**EventBus is the recommended pattern** for service communication because it aligns with event-driven architecture principles, provides decoupling and location transparency, enables scalability and distribution, maintains reactor isolation, and eliminates shared mutable state.
+
+**Direct injection is acceptable** for simple, single-process applications, but **EventBus is preferred** for production, scalable systems.
+
+For detailed guidance, see [EVENTBUS_SERVICE_PATTERN.md](./EVENTBUS_SERVICE_PATTERN.md).
+
+---
+
 ### 3. BaseHandler
 
 **Purpose**: Abstract base class for message handlers

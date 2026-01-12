@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
@@ -84,10 +85,16 @@ func (c *lambdaClient) CreateFunction(ctx context.Context, req CreateFunctionReq
 	}
 
 	if req.Timeout > 0 {
+		if req.Timeout > math.MaxInt32 {
+			return fmt.Errorf("timeout value %d exceeds maximum allowed value %d", req.Timeout, math.MaxInt32)
+		}
 		input.Timeout = aws.Int32(int32(req.Timeout))
 	}
 
 	if req.MemorySize > 0 {
+		if req.MemorySize > math.MaxInt32 {
+			return fmt.Errorf("memory size value %d exceeds maximum allowed value %d", req.MemorySize, math.MaxInt32)
+		}
 		input.MemorySize = aws.Int32(int32(req.MemorySize))
 	}
 

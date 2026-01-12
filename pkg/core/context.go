@@ -87,6 +87,11 @@ func (c *gocmdContext) Deploy(verticle Verticle) (string, error) {
 	return c.gocmd.DeployVerticle(verticle)
 }
 
+// DeployService deploys a service (convenience method)
+func (c *gocmdContext) DeployService(service *BaseService) (string, error) {
+	return c.gocmd.DeployService(service)
+}
+
 func (c *gocmdContext) Undeploy(deploymentID string) error {
 	return c.gocmd.UndeployVerticle(deploymentID)
 }

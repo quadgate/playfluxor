@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"text/template"
 )
 
@@ -73,6 +74,20 @@ func main() {
 			fmt.Printf("  go mod tidy\n")
 			fmt.Printf("  go run .\n\n")
 		}
+	case "start":
+		handleStart()
+	case "stop":
+		handleStop()
+	case "restart":
+		handleRestart()
+	case "list", "ls":
+		handleList()
+	case "logs":
+		handleLogs()
+	case "delete", "del", "rm":
+		handleDelete()
+	case "status":
+		handleStatus()
 	case "version", "-v", "--version":
 		fmt.Printf("fluxorcli version %s\n", version)
 	default:
@@ -86,6 +101,13 @@ func printUsage() {
 	fmt.Fprintf(os.Stderr, "Usage:\n")
 	fmt.Fprintf(os.Stderr, "  fluxorcli new <appname>           Create a new Fluxor application\n")
 	fmt.Fprintf(os.Stderr, "  fluxorcli new workflow <name>     Create a new workflow JSON file\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli start <name> [dir]      Start an application (PM2-like)\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli stop <name>             Stop a running application\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli restart <name>           Restart an application\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli list                    List all managed applications\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli logs <name> [--lines N] Show logs for an application\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli status <name>           Show status of an application\n")
+	fmt.Fprintf(os.Stderr, "  fluxorcli delete <name>           Delete an application from list\n")
 	fmt.Fprintf(os.Stderr, "  fluxorcli version                 Show version\n\n")
 }
 
@@ -376,4 +398,237 @@ A simple Fluxor application starter template.
 `
 	// Use restrictive permissions (0600) to prevent unauthorized access
 	return os.WriteFile(filepath.Join(appName, "README.md"), []byte(content), 0600)
+}
+
+// Process management handlers
+
+func handleStart() {
+	if len(os.Args) < 3 {
+		fmt.Fprintf(os.Stderr, "Error: app name is required\n\n")
+		fmt.Fprintf(os.Stderr, "Usage: fluxorcli start <name> [directory]\n")
+		fmt.Fprintf(os.Stderr, "  If directory is not specified, current directory is used\n\n")
+		os.Exit(1)
+	}
+
+	name := os.Args[2]
+	workingDir := "."
+	if len(os.Args) >= 4 {
+		workingDir = os.Args[3]
+	}
+
+	// Resolve absolute path
+	absDir, err := filepath.Abs(workingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: failed to resolve directory: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Check if it's a Go app
+	if !isGoApp(absDir) {
+		fmt.Fprintf(os.Stderr, "Error: directory '%s' does not contain a Go application (main.go not found)\n", absDir)
+		os.Exit(1)
+	}
+
+	// Find go binary
+	goPath, err := findGoBinary()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Create process manager
+	pm, err := NewProcessManager()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: failed to create process manager: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Start process
+	autoRestart := false // Can be made configurable later
+	args := []string{"run", "."}
+	if err := pm.Start(name, absDir, goPath, args, autoRestart); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: failed to start process: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("✅ Started application '%s' (PID: %d)\n", name, pm.processes[name].PID)
+	fmt.Printf("   Working directory: %s\n", absDir)
+	fmt.Printf("   Logs: %s\n", pm.processes[name].LogFile)
+}
+
+func handleStop() {
+	if len(os.Args) < 3 {
+		fmt.Fprintf(os.Stderr, "Error: app name is required\n\n")
+		fmt.Fprintf(os.Stderr, "Usage: fluxorcli stop <name>\n\n")
+		os.Exit(1)
+	}
+
+	name := os.Args[2]
+
+	pm, err := NewProcessManager()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: failed to create process manager: %v\n", err)
+		os.Exit(1)
+	}
+
+	if err := pm.Stop(name); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("✅ Stopped application '%s'\n", name)
+}
+
+func handleRestart() {
+	if len(os.Args) < 3 {
+		fmt.Fprintf(os.Stderr, "Error: app name is required\n\n")
+		fmt.Fprintf(os.Stderr, "Usage: fluxorcli restart <name>\n\n")
+		os.Exit(1)
+	}
+
+	name := os.Args[2]
+
+	pm, err := NewProcessManager()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: failed to create process manager: %v\n", err)
+		os.Exit(1)
+	}
+
+	if err := pm.Restart(name); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+
+	proc, _ := pm.Get(name)
+	fmt.Printf("✅ Restarted application '%s' (PID: %d)\n", name, proc.PID)
+}
+
+func handleList() {
+	pm, err := NewProcessManager()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: failed to create process manager: %v\n", err)
+		os.Exit(1)
+	}
+
+	processes := pm.List()
+
+	if len(processes) == 0 {
+		fmt.Println("No applications managed.")
+		return
+	}
+
+	// Print header
+	fmt.Printf("%-20s %-8s %-8s %-50s\n", "NAME", "STATUS", "PID", "WORKING DIR")
+	fmt.Println("────────────────────────────────────────────────────────────────────────────────────────────")
+
+	// Print processes
+	for _, proc := range processes {
+		status := proc.Status
+		pidStr := strconv.Itoa(proc.PID)
+		if proc.Status == StatusStopped {
+			pidStr = "-"
+		}
+
+		fmt.Printf("%-20s %-8s %-8s %-50s\n", proc.Name, status, pidStr, proc.WorkingDir)
+	}
+}
+
+func handleLogs() {
+	if len(os.Args) < 3 {
+		fmt.Fprintf(os.Stderr, "Error: app name is required\n\n")
+		fmt.Fprintf(os.Stderr, "Usage: fluxorcli logs <name> [--lines N]\n")
+		fmt.Fprintf(os.Stderr, "  --lines N: Show last N lines (default: all)\n\n")
+		os.Exit(1)
+	}
+
+	name := os.Args[2]
+	lines := 0
+
+	// Parse flags
+	if len(os.Args) >= 4 {
+		for i := 3; i < len(os.Args); i++ {
+			if os.Args[i] == "--lines" && i+1 < len(os.Args) {
+				var err error
+				lines, err = strconv.Atoi(os.Args[i+1])
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "Error: invalid line count: %v\n", err)
+					os.Exit(1)
+				}
+				break
+			}
+		}
+	}
+
+	pm, err := NewProcessManager()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: failed to create process manager: %v\n", err)
+		os.Exit(1)
+	}
+
+	logs, err := pm.GetLogs(name, lines)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Print(logs)
+}
+
+func handleDelete() {
+	if len(os.Args) < 3 {
+		fmt.Fprintf(os.Stderr, "Error: app name is required\n\n")
+		fmt.Fprintf(os.Stderr, "Usage: fluxorcli delete <name>\n\n")
+		os.Exit(1)
+	}
+
+	name := os.Args[2]
+
+	pm, err := NewProcessManager()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: failed to create process manager: %v\n", err)
+		os.Exit(1)
+	}
+
+	if err := pm.Delete(name); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("✅ Deleted application '%s' from process list\n", name)
+}
+
+func handleStatus() {
+	if len(os.Args) < 3 {
+		fmt.Fprintf(os.Stderr, "Error: app name is required\n\n")
+		fmt.Fprintf(os.Stderr, "Usage: fluxorcli status <name>\n\n")
+		os.Exit(1)
+	}
+
+	name := os.Args[2]
+
+	pm, err := NewProcessManager()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: failed to create process manager: %v\n", err)
+		os.Exit(1)
+	}
+
+	proc, err := pm.Get(name)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Application: %s\n", proc.Name)
+	fmt.Printf("Status:      %s\n", proc.Status)
+	if proc.Status == StatusOnline {
+		fmt.Printf("PID:         %d\n", proc.PID)
+	}
+	fmt.Printf("Working Dir: %s\n", proc.WorkingDir)
+	fmt.Printf("Command:     %s %v\n", proc.Command, proc.Args)
+	fmt.Printf("Restarts:    %d\n", proc.Restarts)
+	fmt.Printf("Auto-restart: %v\n", proc.AutoRestart)
+	fmt.Printf("Created:     %s\n", proc.CreatedAt.Format("2006-01-02 15:04:05"))
+	fmt.Printf("Updated:     %s\n", proc.UpdatedAt.Format("2006-01-02 15:04:05"))
+	fmt.Printf("Log file:    %s\n", proc.LogFile)
+	fmt.Printf("Error file:  %s\n", proc.ErrorFile)
 }

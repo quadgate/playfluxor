@@ -461,6 +461,247 @@ For detailed performance analysis, tuning recommendations, and expected results,
 7. **Use Thresholds**: Set appropriate thresholds for your use case
 8. **Clean Up**: Stop test servers and clean results between test runs
 
+## Profiling Monitor Tool
+
+The profiling monitor tool collects metrics from profiling APIs during load testing to detect anomalies like goroutine leaks, memory leaks, and metrics that don't return to idle state.
+
+### Quick Start
+
+```bash
+# Build the monitor tool
+cd loadtest
+go build -o monitor_profiling monitor_profiling.go
+
+# Run automated monitoring workflow (baseline + load + recovery)
+./run_monitor.sh
+```
+
+### Manual Usage
+
+#### 1. Collect Baseline (Idle State)
+
+```bash
+# With profiling metrics (default)
+./monitor_profiling \
+    -server http://localhost:8080 \
+    -phase baseline \
+    -duration 30s \
+    -interval 1s \
+    -output baseline.json
+
+# Without profiling metrics (to test if profiling causes memory leak)
+./monitor_profiling \
+    -server http://localhost:8080 \
+    -phase baseline \
+    -duration 30s \
+    -interval 1s \
+    -skip-profiling \
+    -output baseline_no_prof.json
+```
+
+#### 2. Run Load Test and Monitor
+
+```bash
+# Start wrk in background
+wrk -t4 -c100 -d30s http://localhost:8080/ping &
+
+# Monitor during load
+./monitor_profiling \
+    -phase load \
+    -duration 30s \
+    -interval 1s \
+    -output load.json
+```
+
+#### 3. Monitor Recovery
+
+```bash
+./monitor_profiling \
+    -phase recovery \
+    -duration 60s \
+    -interval 1s \
+    -output recovery.json
+```
+
+#### 4. Analyze Results
+
+```bash
+./monitor_profiling \
+    -analyze baseline.json,load.json,recovery.json \
+    -output report.json
+```
+
+### Configuration
+
+The `run_monitor.sh` script supports environment variables:
+
+```bash
+# Server URL
+export SERVER_URL="http://localhost:8080"
+
+# Monitoring durations
+export BASELINE_DURATION="30s"
+export LOAD_DURATION="30s"
+export RECOVERY_DURATION="60s"
+
+# Collection interval
+export INTERVAL="1s"
+
+# Output directory
+export OUTPUT_DIR="./monitoring_results"
+
+# wrk configuration
+export WRK_THREADS="4"
+export WRK_CONNECTIONS="100"
+export WRK_DURATION="30s"
+export WRK_URL="http://localhost:8080/ping"
+
+# Run monitoring
+./run_monitor.sh
+```
+
+### Metrics Collected
+
+The monitor tool collects the following metrics from `/api/dashboard/metrics`:
+
+- **Runtime Metrics** (always collected):
+  - Goroutine count
+  - Memory allocation (current, total, system)
+  - GC statistics (cycles, rate)
+  - Allocation rate
+
+- **HTTP Server Metrics** (always collected):
+  - Queue utilization
+  - Queue capacity
+  - Queued requests
+  - CCU (Concurrent Users)
+  - CCU utilization
+
+- **Profiling Metrics** (collected unless `-skip-profiling` flag is used):
+  - IO-bound active workers
+  - CPU-bound active workers
+  - Mixed work workers
+  - Detected bottlenecks
+
+### Skip Profiling Option
+
+Use `-skip-profiling` flag to skip profiling metrics collection. This is useful to:
+- Test if profiling system causes memory leaks
+- Reduce monitoring overhead
+- Focus on basic metrics only
+
+Example:
+```bash
+# Test with profiling (default)
+./monitor_profiling -phase baseline -output baseline_with_prof.json
+
+# Test without profiling
+./monitor_profiling -phase baseline -skip-profiling -output baseline_no_prof.json
+
+# Compare results
+./monitor_profiling -analyze baseline_with_prof.json,recovery_with_prof.json -output report_with_prof.json
+./monitor_profiling -analyze baseline_no_prof.json,recovery_no_prof.json -output report_no_prof.json
+```
+
+### Anomaly Detection
+
+The tool automatically detects:
+
+1. **Goroutine Leak**: Recovery goroutine count > Baseline + 10%
+2. **Memory Leak**: Recovery memory allocation > Baseline + 20%
+3. **Queue Not Idle**: Queue utilization > 0 after recovery
+4. **CCU Not Idle**: CCU > 0 after recovery
+
+### Report Format
+
+The analysis report includes:
+
+```json
+{
+  "baseline": {
+    "samples": 30,
+    "avgGoroutines": 1023,
+    "avgMemoryAlloc": 3233232,
+    "avgQueueUtil": 0.0
+  },
+  "load": {
+    "samples": 30,
+    "maxGoroutines": 1500,
+    "maxMemoryAlloc": 5000000,
+    "maxQueueUtil": 45.5
+  },
+  "recovery": {
+    "samples": 60,
+    "finalGoroutines": 1100,
+    "finalMemoryAlloc": 4000000,
+    "finalQueueUtil": 0.0
+  },
+  "anomalies": [
+    {
+      "type": "goroutine_leak",
+      "severity": "medium",
+      "description": "Goroutine count increased by 77 (+7.5%) from baseline",
+      "baseline": 1023,
+      "recovery": 1100,
+      "threshold": 10
+    }
+  ],
+  "summary": {
+    "status": "warning",
+    "issues": 1,
+    "recommendations": [
+      "Investigate goroutine leak: 77 goroutines not released"
+    ]
+  }
+}
+```
+
+### Viewing Results
+
+```bash
+# View report summary
+cat monitoring_results/report.json | jq .summary
+
+# View all anomalies
+cat monitoring_results/report.json | jq .anomalies
+
+# View phase statistics
+cat monitoring_results/report.json | jq .baseline
+cat monitoring_results/report.json | jq .recovery
+```
+
+### Integration with Load Tests
+
+You can integrate profiling monitoring with k6 load tests:
+
+```bash
+# Terminal 1: Start monitoring baseline
+./monitor_profiling -phase baseline -duration 30s -output baseline.json
+
+# Terminal 2: Run k6 load test
+k6 run load_test.js
+
+# Terminal 1: Monitor recovery
+./monitor_profiling -phase recovery -duration 60s -output recovery.json
+
+# Analyze
+./monitor_profiling -analyze baseline.json,recovery.json -output report.json
+```
+
+### Troubleshooting
+
+**Server not responding**:
+- Ensure the server is running: `curl http://localhost:8080/health`
+- Check SERVER_URL environment variable
+
+**No metrics collected**:
+- Verify `/api/dashboard/metrics` endpoint is accessible
+- Check server logs for errors
+
+**Anomalies not detected**:
+- Ensure baseline and recovery phases are collected
+- Check thresholds (goroutine: 10%, memory: 20%)
+
 ## Additional Resources
 
 - [k6 Documentation](https://k6.io/docs/)
