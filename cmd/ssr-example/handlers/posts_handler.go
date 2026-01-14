@@ -17,6 +17,7 @@ package handlers
 import (
 	"fmt"
 
+	"github.com/fluxorio/fluxor/pkg/core"
 	"github.com/fluxorio/fluxor/pkg/web"
 	"github.com/fluxorio/fluxor/cmd/ssr-example/services"
 )
@@ -35,53 +36,109 @@ func NewPostsHandler(queryService *services.PostQueryService) *PostsHandler {
 
 // HandleListPosts handles GET /api/wordpress/posts
 func (h *PostsHandler) HandleListPosts(ctx *web.FastRequestContext) error {
+	logger := core.NewDefaultLogger()
+	
 	// Parse query parameters
 	opts := parseListPostsOptions(ctx)
+	logger.Info(fmt.Sprintf("[Handler] Received request: page=%d, per_page=%d, search=%s", opts.Page, opts.PerPage, opts.Search))
 
 	// Call query service
 	result, err := h.queryService.ListPosts(ctx.Context(), opts)
 	if err != nil {
+		logger.Error(fmt.Sprintf("[Handler] Failed to fetch posts: %v", err))
 		ctx.Error(fmt.Sprintf("Failed to fetch posts: %v", err), 500)
 		return err
 	}
 
+	// Log for debugging
+	logger.Info(fmt.Sprintf("[Handler] Successfully fetched %d posts (page %d, per_page %d, total count: %d)", 
+		len(result.Posts), result.Page, result.PerPage, result.Count))
+	
+	if len(result.Posts) > 0 {
+		logger.Info(fmt.Sprintf("[Handler] First post: ID=%d, Title=%s", result.Posts[0].ID, result.Posts[0].Title))
+	} else {
+		logger.Info("[Handler] No posts returned from service")
+	}
+
+	// Transform domain posts to API format (lowercase field names for frontend)
+	apiPosts := make([]map[string]interface{}, len(result.Posts))
+	for i, post := range result.Posts {
+		apiPosts[i] = map[string]interface{}{
+			"id":         post.ID,
+			"title":      post.Title,
+			"slug":       post.Slug,
+			"content":    post.Content,
+			"excerpt":    post.Excerpt,
+			"link":       post.Link,
+			"date":       post.Date.Format("2006-01-02T15:04:05"),
+			"modified":   post.Modified.Format("2006-01-02T15:04:05"),
+			"author":     post.Author,
+			"categories": post.Categories,
+			"tags":       post.Tags,
+			"status":     post.Status,
+			"type":       post.Type,
+		}
+	}
+
+	// Build API response with lowercase field names
+	apiResponse := map[string]interface{}{
+		"posts":    apiPosts,
+		"count":    result.Count,
+		"page":     result.Page,
+		"per_page": result.PerPage,
+	}
+
+	logger.Info(fmt.Sprintf("[Handler] Transformed %d posts to API format", len(apiPosts)))
+
 	// Set cache headers
 	ctx.RequestCtx.Response.Header.Set("Cache-Control", "public, max-age=300") // 5 minutes
 	ctx.RequestCtx.Response.Header.Set("X-Cache-Status", "HIT")
+	ctx.RequestCtx.Response.Header.Set("Access-Control-Allow-Origin", "*") // CORS for development
 
 	// Return JSON response
-	return ctx.JSON(200, result)
+	return ctx.JSON(200, apiResponse)
 }
 
 // HandleGetPost handles GET /api/wordpress/posts/:id
 func (h *PostsHandler) HandleGetPost(ctx *web.FastRequestContext) error {
+	logger := core.NewDefaultLogger()
+	
 	// Get post ID from path parameters
 	postIDStr := ctx.Param("id")
 	if postIDStr == "" {
+		logger.Error("[Handler] Post ID is required")
 		ctx.Error("Post ID is required", 400)
 		return fmt.Errorf("post ID is required")
 	}
 
 	var postID int
 	if _, err := fmt.Sscanf(postIDStr, "%d", &postID); err != nil {
+		logger.Error(fmt.Sprintf("[Handler] Invalid post ID: %s", postIDStr))
 		ctx.Error("Invalid post ID", 400)
 		return fmt.Errorf("invalid post ID")
 	}
 
+	logger.Info(fmt.Sprintf("[Handler] Fetching post ID: %d", postID))
+
 	// Call query service
 	post, err := h.queryService.GetPost(ctx.Context(), postID)
 	if err != nil {
+		logger.Error(fmt.Sprintf("[Handler] Failed to fetch post %d: %v", postID, err))
 		ctx.Error(fmt.Sprintf("Failed to fetch post: %v", err), 500)
 		return err
 	}
 
+	logger.Info(fmt.Sprintf("[Handler] Successfully fetched post: ID=%d, Title=%s", post.ID, post.Title))
+
 	// Set cache headers
 	ctx.RequestCtx.Response.Header.Set("Cache-Control", "public, max-age=300") // 5 minutes
+	ctx.RequestCtx.Response.Header.Set("Access-Control-Allow-Origin", "*") // CORS for development
 
-	// Transform to API response format
+	// Transform to API response format (lowercase field names for frontend)
 	apiPost := map[string]interface{}{
 		"id":         post.ID,
 		"title":      post.Title,
+		"slug":       post.Slug,
 		"content":    post.Content,
 		"excerpt":    post.Excerpt,
 		"link":       post.Link,
@@ -90,7 +147,11 @@ func (h *PostsHandler) HandleGetPost(ctx *web.FastRequestContext) error {
 		"author":     post.Author,
 		"categories": post.Categories,
 		"tags":       post.Tags,
+		"status":     post.Status,
+		"type":       post.Type,
 	}
+
+	logger.Info(fmt.Sprintf("[Handler] Returning post in API format: ID=%d", apiPost["id"]))
 
 	return ctx.JSON(200, apiPost)
 }

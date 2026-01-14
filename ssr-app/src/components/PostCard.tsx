@@ -15,11 +15,22 @@ interface PostCardProps {
 }
 
 export default function PostCard({ post }: PostCardProps) {
-  const formattedDate = new Date(post.date).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
+  // Safely parse date with fallback
+  let formattedDate = 'Invalid Date';
+  try {
+    if (post.date) {
+      const date = new Date(post.date);
+      if (!isNaN(date.getTime())) {
+        formattedDate = date.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        });
+      }
+    }
+  } catch (e) {
+    console.error('[PostCard] Date parsing error:', e, 'date:', post.date);
+  }
 
   return (
     <article className="post-card">
@@ -37,7 +48,7 @@ export default function PostCard({ post }: PostCardProps) {
         <div 
           className="post-excerpt" 
           dangerouslySetInnerHTML={{ 
-            __html: post.excerpt || post.content.substring(0, 200) + '...' 
+            __html: post.excerpt || (post.content ? post.content.substring(0, 200) + '...' : 'No content available')
           }} 
         />
         <Link 

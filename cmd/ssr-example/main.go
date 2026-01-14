@@ -15,6 +15,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"time"
@@ -68,17 +69,33 @@ func (v *SSRExampleVerticle) Start(ctx core.FluxorContext) error {
 		v.wpBaseURL = "https://gitvn.com" // Default WordPress site
 	}
 
+	logger := core.NewDefaultLogger()
+	logger.Info(fmt.Sprintf("[Main] WordPress URL: %s", v.wpBaseURL))
+
 	// Create WordPress client with cache
 	v.wpClient = wordpress.NewClient(v.wpBaseURL)
 	v.wpClient.SetTimeout(10 * time.Second)
+	logger.Info("[Main] WordPress client created with 10s timeout")
 	
 	// Enable caching (5 minutes TTL for posts, 30 minutes for categories)
 	v.wpCache = cache.NewMemoryCache()
 	v.wpClient.SetCache(v.wpCache)
 	v.wpClient.SetCacheTTL(5 * time.Minute)
-	
-	logger := core.NewDefaultLogger()
 	logger.Info("WordPress client configured with in-memory cache (5min TTL)")
+	
+	// Test WordPress connection
+	logger.Info("[Main] Testing WordPress connection...")
+	testCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	testPosts, testErr := v.wpClient.GetPosts(testCtx, &wordpress.GetPostsOptions{Page: 1, PerPage: 1})
+	if testErr != nil {
+		logger.Error(fmt.Sprintf("[Main] WordPress connection test FAILED: %v", testErr))
+	} else {
+		logger.Info(fmt.Sprintf("[Main] WordPress connection test SUCCESS: got %d test posts", len(testPosts)))
+		if len(testPosts) > 0 {
+			logger.Info(fmt.Sprintf("[Main] Test post: ID=%d, Title=%s", testPosts[0].ID, testPosts[0].Title.Rendered))
+		}
+	}
 	
 	// Create image proxy with caching
 	v.imageProxy = wordpress.NewImageProxy(v.wpBaseURL)
@@ -89,7 +106,7 @@ func (v *SSRExampleVerticle) Start(ctx core.FluxorContext) error {
 	logger.Info("WordPress image proxy configured with cache (24h TTL)")
 
 	// Create server config
-	cfg := web.DefaultFastHTTPServerConfig(":8080")
+	cfg := web.DefaultFastHTTPServerConfig(":8050")
 	server := web.NewFastHTTPServer(gocmd, cfg)
 	router := server.FastRouter()
 

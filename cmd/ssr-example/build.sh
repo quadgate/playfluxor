@@ -20,7 +20,7 @@ NC='\033[0m' # No Color
 BUILD_DIR="dist"
 VERSION=${2:-$(git describe --tags --always --dirty 2>/dev/null || echo "dev")}
 BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-BUILD_FLAGS="-ldflags=-s -w -X 'main.buildCopyright=Copyright (c) 2024 Fluxor Framework. All Rights Reserved.' -X 'main.buildLicense=Proprietary - Unauthorized copying, modification, or distribution is prohibited.' -X 'main.buildVersion=${VERSION}' -X 'main.buildDate=${BUILD_DATE}'"
+# Note: ldflags are hardcoded in build functions to avoid shell quoting issues
 
 # Get current directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,7 +49,8 @@ build_for_platform() {
     print_info "Building for $os/$arch with copyright protection..."
     
     CGO_ENABLED=0 GOOS=$os GOARCH=$arch \
-    go build $BUILD_FLAGS -o "$BUILD_DIR/$output" main.go
+    go build -ldflags="-s -w -X 'main.buildCopyright=Copyright (c) 2024 Fluxor Framework. All Rights Reserved.' -X 'main.buildLicense=Proprietary - Unauthorized copying, modification, or distribution is prohibited.' -X 'main.buildVersion=${VERSION}' -X 'main.buildDate=${BUILD_DATE}'" \
+    -o "$BUILD_DIR/$output" main.go
     
     if [ -f "$BUILD_DIR/$output" ]; then
         local size=$(du -h "$BUILD_DIR/$output" | cut -f1)
@@ -102,7 +103,8 @@ build_current() {
     fi
     
     CGO_ENABLED=0 \
-    go build $BUILD_FLAGS -o "$BUILD_DIR/$output" main.go
+    go build -ldflags="-s -w -X 'main.buildCopyright=Copyright (c) 2024 Fluxor Framework. All Rights Reserved.' -X 'main.buildLicense=Proprietary - Unauthorized copying, modification, or distribution is prohibited.' -X 'main.buildVersion=${VERSION}' -X 'main.buildDate=${BUILD_DATE}'" \
+    -o "$BUILD_DIR/$output" main.go
     
     if [ -f "$BUILD_DIR/$output" ]; then
         local size=$(du -h "$BUILD_DIR/$output" | cut -f1)
@@ -116,6 +118,7 @@ build_current() {
 
 build_all() {
     print_info "Building for all platforms..."
+    # Use inline ldflags for each platform to avoid quoting issues
     build_linux
     build_linux_arm64
     build_for_platform "darwin" "amd64" "ssr-app-darwin-amd64"

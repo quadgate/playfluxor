@@ -34,28 +34,53 @@ export default function PostDetail() {
     }
 
     setLoading(true);
+    console.log(`[PostDetail] Fetching post ID: ${id}`);
     fetch(`/api/wordpress/posts/${id}`)
       .then(res => {
+        console.log(`[PostDetail] Response status: ${res.status} ${res.statusText}`);
         if (!res.ok) {
-          throw new Error(`Failed to fetch post: ${res.statusText}`);
+          throw new Error(`Failed to fetch post: ${res.status} ${res.statusText}`);
         }
         return res.json();
       })
       .then(data => {
-        setPost(data);
+        console.log('[PostDetail] Received data:', data);
+        console.log('[PostDetail] Data keys:', Object.keys(data || {}));
+        
+        // Normalize data format (handle both WordPress API format and our API format)
+        const normalizedPost = {
+          ...data,
+          id: data.id || data.ID || parseInt(id || '0'),
+          title: data.title?.rendered || data.title || '',
+          content: data.content?.rendered || data.content || '',
+          excerpt: data.excerpt?.rendered || data.excerpt || '',
+          date: data.date || data.Date || new Date().toISOString(),
+          modified: data.modified || data.Modified || data.date || data.Date || new Date().toISOString(),
+          link: data.link || data.Link || '',
+          author: data.author || data.Author || 0,
+          categories: data.categories || data.Categories || [],
+          tags: data.tags || data.Tags || [],
+        };
+        
+        console.log('[PostDetail] Normalized post:', normalizedPost.id, normalizedPost.title);
+        setPost(normalizedPost);
         setLoading(false);
         
-        // Update SEO meta tags
-        const title = data.title?.rendered || 'Post';
-        const excerpt = data.excerpt?.rendered || data.content?.rendered?.substring(0, 160) || '';
-        const description = excerpt.replace(/<[^>]*>/g, '').substring(0, 160);
-        
-        updateMetaTags({
-          title,
-          description,
-          url: window.location.href,
-          type: 'article',
-        });
+        // Update SEO meta tags (client-side only)
+        if (typeof window !== 'undefined') {
+          const title = normalizedPost.title || 'Post';
+          const excerpt = normalizedPost.excerpt || normalizedPost.content || '';
+          const excerptText = typeof excerpt === 'string' ? excerpt : '';
+          const cleanExcerpt = excerptText.replace(/<[^>]*>/g, '').trim();
+          const description = cleanExcerpt ? cleanExcerpt.substring(0, 160) : 'Post content';
+          
+          updateMetaTags({
+            title,
+            description,
+            url: window.location.href,
+            type: 'article',
+          });
+        }
       })
       .catch(err => {
         console.error('Failed to fetch WordPress post:', err);
@@ -98,17 +123,33 @@ export default function PostDetail() {
     );
   }
 
-  const formattedDate = new Date(post.date).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
-
-  const formattedModified = new Date(post.modified).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
+  // Safely parse dates with fallback
+  let formattedDate = 'Invalid Date';
+  let formattedModified = 'Invalid Date';
+  try {
+    if (post.date) {
+      const date = new Date(post.date);
+      if (!isNaN(date.getTime())) {
+        formattedDate = date.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        });
+      }
+    }
+    if (post.modified) {
+      const modified = new Date(post.modified);
+      if (!isNaN(modified.getTime())) {
+        formattedModified = modified.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        });
+      }
+    }
+  } catch (e) {
+    console.error('[PostDetail] Date parsing error:', e);
+  }
 
   return (
     <ErrorBoundary>

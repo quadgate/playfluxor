@@ -29,12 +29,14 @@ export default function PostsPage() {
   const perPage = 12;
 
   useEffect(() => {
-    // Update SEO
-    updateMetaTags({
-      title: 'All Posts',
-      description: 'Browse all posts from our WordPress blog',
-      url: window.location.href,
-    });
+    // Update SEO (client-side only)
+    if (typeof window !== 'undefined') {
+      updateMetaTags({
+        title: 'All Posts',
+        description: 'Browse all posts from our WordPress blog',
+        url: window.location.href,
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -55,7 +57,23 @@ export default function PostsPage() {
       }
 
       const data = await response.json();
-      const fetchedPosts = data.posts || [];
+      // Normalize posts data format and ensure unique IDs
+      const postsArray = data.posts || (Array.isArray(data) ? data : []);
+      const fetchedPosts = postsArray
+        .map((post: any, index: number) => ({
+          ...post,
+          id: post.id || post.ID || index + 1, // Ensure id is never 0 or undefined
+          title: post.title?.rendered || post.title || 'Untitled',
+          content: post.content?.rendered || post.content || '',
+          excerpt: post.excerpt?.rendered || post.excerpt || '',
+          date: post.date || post.Date || new Date().toISOString(),
+          link: post.link || post.Link || '',
+          modified: post.modified || post.Modified || post.date || post.Date || new Date().toISOString(),
+          author: post.author || post.Author || 0,
+          categories: post.categories || post.Categories || [],
+          tags: post.tags || post.Tags || [],
+        }))
+        .filter((post: any) => post.id > 0); // Filter out invalid posts
       setPosts(fetchedPosts);
       
       // Calculate total pages from response
@@ -84,7 +102,9 @@ export default function PostsPage() {
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && newPage <= totalPages) {
       setPage(newPage);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
   };
 
@@ -120,7 +140,7 @@ export default function PostsPage() {
                 <>
                   <div className="posts-grid">
                     {posts.map((post, idx) => (
-                      <div key={post.id} style={{ animationDelay: `${idx * 0.05}s` }}>
+                      <div key={`post-${post.id}-${idx}`} style={{ animationDelay: `${idx * 0.05}s` }}>
                         <PostCard post={post} />
                       </div>
                     ))}

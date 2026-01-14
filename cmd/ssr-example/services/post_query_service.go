@@ -57,6 +57,9 @@ type ListPostsOptions struct {
 
 // ListPosts lists posts matching the options
 func (s *PostQueryService) ListPosts(ctx context.Context, opts ListPostsOptions) (*PostsResult, error) {
+	logger := core.NewDefaultLogger()
+	logger.Info(fmt.Sprintf("[Service] ListPosts called: page=%d, per_page=%d, search=%s", opts.Page, opts.PerPage, opts.Search))
+	
 	// Publish event: query started
 	_ = s.eventBus.Publish("post.query.started", map[string]interface{}{
 		"page":    opts.Page,
@@ -75,15 +78,26 @@ func (s *PostQueryService) ListPosts(ctx context.Context, opts ListPostsOptions)
 		Order:      opts.Order,
 		Status:     "publish", // Only published posts
 	}
+	
+	logger.Info(fmt.Sprintf("[Service] Domain query: Page=%d, PerPage=%d, Status=%s, OrderBy=%s, Order=%s", 
+		query.Page, query.PerPage, query.Status, query.OrderBy, query.Order))
 
 	// Fetch from repository
+	logger.Info("[Service] Calling repository.FindAll()")
 	posts, err := s.repository.FindAll(ctx, query)
 	if err != nil {
+		logger.Error(fmt.Sprintf("[Service] Repository.FindAll() failed: %v", err))
 		// Publish error event
 		_ = s.eventBus.Publish("post.query.error", map[string]interface{}{
 			"error": err.Error(),
 		})
 		return nil, fmt.Errorf("failed to list posts: %w", err)
+	}
+
+	logger.Info(fmt.Sprintf("[Service] Repository returned %d posts", len(posts)))
+	if len(posts) > 0 {
+		logger.Info(fmt.Sprintf("[Service] First post: ID=%d, Title=%s, Status=%s", 
+			posts[0].ID, posts[0].Title, posts[0].Status))
 	}
 
 	// Publish success event
@@ -98,12 +112,15 @@ func (s *PostQueryService) ListPosts(ctx context.Context, opts ListPostsOptions)
 		"page":  opts.Page,
 	})
 
-	return &PostsResult{
+	result := &PostsResult{
 		Posts:   posts,
 		Count:   len(posts),
 		Page:    opts.Page,
 		PerPage: opts.PerPage,
-	}, nil
+	}
+	
+	logger.Info(fmt.Sprintf("[Service] Returning result: %d posts, count=%d", len(result.Posts), result.Count))
+	return result, nil
 }
 
 // GetPost gets a single post by ID

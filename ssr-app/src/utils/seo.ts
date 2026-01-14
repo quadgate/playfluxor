@@ -7,6 +7,11 @@ export interface SEOData {
 }
 
 export function updateMetaTags(data: SEOData) {
+  // Only run on client-side
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return;
+  }
+
   const { title, description, image, url, type = 'website' } = data;
 
   // Update title

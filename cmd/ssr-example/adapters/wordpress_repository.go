@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/fluxorio/fluxor/pkg/core"
 	"github.com/fluxorio/fluxor/pkg/wordpress"
 	"github.com/fluxorio/fluxor/cmd/ssr-example/domain"
 )
@@ -37,9 +38,14 @@ func NewWordPressRepository(client *wordpress.Client) *WordPressRepository {
 
 // FindAll finds all posts matching the query
 func (r *WordPressRepository) FindAll(ctx context.Context, query *domain.PostQuery) ([]*domain.Post, error) {
+	logger := core.NewDefaultLogger()
+	logger.Info(fmt.Sprintf("[Repository] FindAll called: Page=%d, PerPage=%d, Status=%s", query.Page, query.PerPage, query.Status))
+	
 	if err := query.Validate(); err != nil {
+		logger.Error(fmt.Sprintf("[Repository] Query validation failed: %v", err))
 		return nil, err
 	}
+	logger.Info("[Repository] Query validation passed")
 
 	// Convert domain query to WordPress options
 	opts := &wordpress.GetPostsOptions{
@@ -51,27 +57,48 @@ func (r *WordPressRepository) FindAll(ctx context.Context, query *domain.PostQue
 		OrderBy:    query.OrderBy,
 		Order:      query.Order,
 	}
+	
+	logger.Info(fmt.Sprintf("[Repository] WordPress options: Page=%d, PerPage=%d, OrderBy=%s, Order=%s", 
+		opts.Page, opts.PerPage, opts.OrderBy, opts.Order))
 
 	// Fetch from WordPress
+	logger.Info("[Repository] Calling WordPress client.GetPosts()")
 	wpPosts, err := r.client.GetPosts(ctx, opts)
 	if err != nil {
+		logger.Error(fmt.Sprintf("[Repository] WordPress client.GetPosts() failed: %v", err))
 		return nil, fmt.Errorf("failed to fetch posts from WordPress: %w", err)
+	}
+
+	logger.Info(fmt.Sprintf("[Repository] WordPress returned %d posts", len(wpPosts)))
+	if len(wpPosts) > 0 {
+		logger.Info(fmt.Sprintf("[Repository] First WordPress post: ID=%d, Title=%s, Status=%s", 
+			wpPosts[0].ID, wpPosts[0].Title.Rendered, wpPosts[0].Status))
 	}
 
 	// Transform WordPress posts to domain entities
 	posts := make([]*domain.Post, 0, len(wpPosts))
-	for _, wpPost := range wpPosts {
+	skippedCount := 0
+	for i, wpPost := range wpPosts {
 		// Only include published posts if status filter is set
 		if query.Status != "" && wpPost.Status != query.Status {
+			logger.Info(fmt.Sprintf("[Repository] Skipping post %d: status=%s (expected %s)", 
+				wpPost.ID, wpPost.Status, query.Status))
+			skippedCount++
 			continue
 		}
 
 		post := r.transformToDomain(&wpPost)
 		if post != nil {
 			posts = append(posts, post)
+			if i == 0 {
+				logger.Info(fmt.Sprintf("[Repository] Transformed first post: ID=%d, Title=%s", post.ID, post.Title))
+			}
+		} else {
+			logger.Info(fmt.Sprintf("[Repository] transformToDomain returned nil for post ID=%d", wpPost.ID))
 		}
 	}
 
+	logger.Info(fmt.Sprintf("[Repository] Returning %d posts (skipped %d due to status filter)", len(posts), skippedCount))
 	return posts, nil
 }
 
