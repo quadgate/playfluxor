@@ -1,0 +1,216 @@
+name: SSR App Release
+
+on:
+  push:
+    tags:
+      - 'ssr-app-v*'  # Trigger on tags like ssr-app-v1.0.0
+  workflow_dispatch:  # Allow manual trigger
+    inputs:
+      version:
+        description: 'Release version (e.g., v1.0.0)'
+        required: true
+        type: string
+      publish:
+        description: 'Publish to GitHub Releases'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  GO_VERSION: '1.24'
+  SSR_BUILD_DIR: cmd/ssr-example/dist
+
+jobs:
+  build:
+    name: Build SSR App Binaries
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - os: linux
+            arch: amd64
+            output: ssr-app-linux-amd64
+          - os: linux
+            arch: arm64
+            output: ssr-app-linux-arm64
+          - os: darwin
+            arch: amd64
+            output: ssr-app-darwin-amd64
+          - os: darwin
+            arch: arm64
+            output: ssr-app-darwin-arm64
+          - os: windows
+            arch: amd64
+            output: ssr-app-windows-amd64.exe
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # Need full history for version tags
+    
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: ${{ env.GO_VERSION }}
+    
+    - name: Determine version
+      id: version
+      run: |
+        if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+          VERSION="${{ github.event.inputs.version }}"
+        else
+          VERSION=$(echo "${{ github.ref }}" | sed 's/refs\/tags\/ssr-app-//')
+        fi
+        echo "version=$VERSION" >> $GITHUB_OUTPUT
+        echo "Building version: $VERSION"
+    
+    - name: Get build date
+      id: date
+      run: |
+        echo "date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+    
+    - name: Build binary
+      run: |
+        cd cmd/ssr-example
+        mkdir -p ../../${{ env.SSR_BUILD_DIR }}
+        
+        CGO_ENABLED=0 GOOS=${{ matrix.os }} GOARCH=${{ matrix.arch }} \
+        go build \
+          -ldflags="-s -w -X 'main.buildCopyright=Copyright (c) 2024 Fluxor Framework. All Rights Reserved.' -X 'main.buildLicense=Proprietary - Unauthorized copying, modification, or distribution is prohibited.' -X 'main.buildVersion=${{ steps.version.outputs.version }}' -X 'main.buildDate=${{ steps.date.outputs.date }}'" \
+          -o ../../${{ env.SSR_BUILD_DIR }}/${{ matrix.output }} \
+          main.go
+    
+    - name: Calculate checksum
+      run: |
+        cd ${{ env.SSR_BUILD_DIR }}
+        if [[ "${{ matrix.os }}" == "windows" ]]; then
+          sha256sum ${{ matrix.output }} > ${{ matrix.output }}.sha256
+        else
+          shasum -a 256 ${{ matrix.output }} > ${{ matrix.output }}.sha256
+        fi
+    
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: ssr-app-${{ matrix.os }}-${{ matrix.arch }}
+        path: |
+          ${{ env.SSR_BUILD_DIR }}/${{ matrix.output }}
+          ${{ env.SSR_BUILD_DIR }}/${{ matrix.output }}.sha256
+        retention-days: 30
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: |
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ssr-app-') ||
+      github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Determine version
+      id: version
+      run: |
+        if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+          VERSION="${{ github.event.inputs.version }}"
+        else
+          VERSION=$(echo "${{ github.ref }}" | sed 's/refs\/tags\/ssr-app-//')
+        fi
+        echo "version=$VERSION" >> $GITHUB_OUTPUT
+        echo "version=${VERSION#v}" >> $GITHUB_OUTPUT  # Version without 'v' prefix
+    
+    - name: Download all artifacts
+      uses: actions/download-artifact@v4
+      with:
+        path: artifacts
+    
+    - name: Prepare release assets
+      run: |
+        mkdir -p release
+        find artifacts -type f \( -name "ssr-app-*" ! -name "*.sha256" \) -exec cp {} release/ \;
+        find artifacts -type f -name "*.sha256" -exec cp {} release/ \;
+        ls -lh release/
+    
+    - name: Create checksums file
+      run: |
+        cd release
+        cat *.sha256 > checksums.txt
+        echo "" >> checksums.txt
+        echo "## Verification" >> checksums.txt
+        echo "Verify checksum on Linux/macOS:" >> checksums.txt
+        echo "  sha256sum -c checksums.txt" >> checksums.txt
+        echo "" >> checksums.txt
+        echo "Verify checksum on Windows:" >> checksums.txt
+        echo "  certutil -hashfile <file> SHA256" >> checksums.txt
+    
+    - name: Generate release notes
+      id: notes
+      run: |
+        cat > release-notes.md << 'EOF'
+        # SSR App ${{ steps.version.outputs.version }}
+        
+        ## Downloads
+        
+        ### Linux
+        - **AMD64**: [ssr-app-linux-amd64](ssr-app-linux-amd64) ([checksum](ssr-app-linux-amd64.sha256))
+        - **ARM64**: [ssr-app-linux-arm64](ssr-app-linux-arm64) ([checksum](ssr-app-linux-arm64.sha256))
+        
+        ### macOS
+        - **Intel (AMD64)**: [ssr-app-darwin-amd64](ssr-app-darwin-amd64) ([checksum](ssr-app-darwin-amd64.sha256))
+        - **Apple Silicon (ARM64)**: [ssr-app-darwin-arm64](ssr-app-darwin-arm64) ([checksum](ssr-app-darwin-arm64.sha256))
+        
+        ### Windows
+        - **AMD64**: [ssr-app-windows-amd64.exe](ssr-app-windows-amd64.exe) ([checksum](ssr-app-windows-amd64.exe.sha256))
+        
+        ## Quick Start
+        
+        \`\`\`bash
+        # 1. Download binary for your platform
+        # 2. Make it executable (Linux/macOS)
+        chmod +x ssr-app-linux-amd64
+        
+        # 3. Configure WordPress URL (optional)
+        export WORDPRESS_URL="https://gitvn.com"
+        
+        # 4. Run the application
+        ./ssr-app-linux-amd64
+        \`\`\`
+        
+        ## Configuration
+        
+        - \`WORDPRESS_URL\`: WordPress site URL (default: \`https://gitvn.com\`)
+        - The app runs on port \`8080\` by default
+        
+        ## Requirements
+        
+        - Linux/macOS/Windows (64-bit)
+        - No Go installation required (static binary)
+        - Node.js SSR server must run on port \`3001\` (see README)
+        
+        ## Verification
+        
+        Download \`checksums.txt\` and verify your binary:
+        
+        \`\`\`bash
+        sha256sum -c checksums.txt
+        \`\`\`
+        EOF
+        cat release-notes.md
+    
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: ssr-app-${{ steps.version.outputs.version }}
+        name: SSR App ${{ steps.version.outputs.version }}
+        body_path: release-notes.md
+        files: release/*
+        draft: false
+        prerelease: ${{ contains(steps.version.outputs.version, '-') }}
+        token: ${{ secrets.GITHUB_TOKEN }}

@@ -117,7 +117,6 @@ node
 /bin/example
 enterprise
 main
-example
 # But allow cmd/enterprise directory
 !cmd/enterprise/
 !cmd/enterprise/**

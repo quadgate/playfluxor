@@ -8,9 +8,20 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
+    // Ensure proper module resolution for SSR
+    conditions: ['import', 'module', 'browser', 'default'],
   },
   ssr: {
-    noExternal: ['react', 'react-dom'],
+    // Externalize React and react-router-dom - use Node's native module resolution
+    // This avoids the CommonJS 'module' issue in ESM context
+    external: ['react', 'react-dom', 'react-router-dom'],
+    resolve: {
+      conditions: ['import', 'module'],
+    },
+  },
+  optimizeDeps: {
+    // Pre-bundle React for client
+    include: ['react', 'react-dom'],
   },
   build: {
     rollupOptions: {

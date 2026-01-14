@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/cache"
-	"github.com/fluxorio/fluxor/pkg/core"
 )
 
 // Client is a WordPress REST API client

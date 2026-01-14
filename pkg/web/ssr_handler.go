@@ -45,47 +45,50 @@ func (h *SSRHandler) SetTimeout(timeout time.Duration) {
 // This should be used as a FastRouter handler
 func (h *SSRHandler) Handle(ctx *FastRequestContext) error {
 	// Build the full URL for the SSR server
-	url := h.ssrServerURL + string(ctx.RequestURI())
+	url := h.ssrServerURL + string(ctx.RequestCtx.RequestURI())
 
 	// Create HTTP request
 	req, err := http.NewRequest(
 		string(ctx.Method()),
 		url,
-		bytes.NewReader(ctx.PostBody()),
+		bytes.NewReader(ctx.RequestCtx.PostBody()),
 	)
 	if err != nil {
-		return ctx.Error(fasthttp.StatusInternalServerError, fmt.Sprintf("Failed to create SSR request: %v", err))
+		ctx.Error(fmt.Sprintf("Failed to create SSR request: %v", err), fasthttp.StatusInternalServerError)
+		return err
 	}
 
 	// Copy headers from FastHTTP request to HTTP request
-	ctx.RequestHeader().VisitAll(func(key, value []byte) {
+	ctx.RequestCtx.Request.Header.VisitAll(func(key, value []byte) {
 		req.Header.Set(string(key), string(value))
 	})
 
 	// Make request to SSR server
 	resp, err := h.httpClient.Do(req)
 	if err != nil {
-		return ctx.Error(fasthttp.StatusBadGateway, fmt.Sprintf("SSR server error: %v", err))
+		ctx.Error(fmt.Sprintf("SSR server error: %v", err), fasthttp.StatusBadGateway)
+		return err
 	}
 	defer resp.Body.Close()
 
 	// Copy status code
-	ctx.SetStatusCode(resp.StatusCode)
+	ctx.RequestCtx.SetStatusCode(resp.StatusCode)
 
 	// Copy headers from HTTP response to FastHTTP response
 	for key, values := range resp.Header {
 		for _, value := range values {
-			ctx.ResponseHeader().Add(key, value)
+			ctx.RequestCtx.Response.Header.Add(key, value)
 		}
 	}
 
 	// Copy response body
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return ctx.Error(fasthttp.StatusBadGateway, fmt.Sprintf("Failed to read SSR response: %v", err))
+		ctx.Error(fmt.Sprintf("Failed to read SSR response: %v", err), fasthttp.StatusBadGateway)
+		return err
 	}
 
-	ctx.SetBody(body)
+	ctx.RequestCtx.SetBody(body)
 	return nil
 }
 

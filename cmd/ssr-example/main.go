@@ -1,18 +1,33 @@
+// Copyright (c) 2024-2028 Fluxor Framework
+// All rights reserved.
+//
+// This source code is proprietary and confidential.
+// Unauthorized copying, modification, distribution, or use of this software,
+// via any medium is strictly prohibited without the express written permission
+// of Fluxor Framework.
+//
+// This code is provided as an example for demonstration purposes only.
+// Redistribution or sharing of this source code is not permitted.
+//
+// License: Proprietary - All Rights Reserved
+// For licensing inquiries, please contact: support@fluxor.io
+
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/cache"
 	"github.com/fluxorio/fluxor/pkg/core"
-	"github.com/fluxorio/fluxor/pkg/core/entrypoint"
+	"github.com/fluxorio/fluxor/pkg/entrypoint"
 	"github.com/fluxorio/fluxor/pkg/web"
 	"github.com/fluxorio/fluxor/pkg/wordpress"
+	"github.com/fluxorio/fluxor/cmd/ssr-example/adapters"
+	"github.com/fluxorio/fluxor/cmd/ssr-example/domain"
+	"github.com/fluxorio/fluxor/cmd/ssr-example/handlers"
+	"github.com/fluxorio/fluxor/cmd/ssr-example/services"
 )
 
 // SSRExampleVerticle demonstrates SSR integration with WordPress
@@ -24,6 +39,12 @@ type SSRExampleVerticle struct {
 	wpBaseURL    string // WordPress base URL from config or env
 	wpCache      cache.Cache // WordPress cache reference for stats
 	imageProxy   *wordpress.ImageProxy // WordPress image proxy
+	
+	// New architecture components
+	postRepository   domain.PostRepository
+	postQueryService *services.PostQueryService
+	postsHandler     *handlers.PostsHandler
+	postMetrics      *services.PostMetrics
 }
 
 // NewSSRExampleVerticle creates a new SSR example verticle
@@ -44,7 +65,7 @@ func (v *SSRExampleVerticle) Start(ctx core.FluxorContext) error {
 	// Get WordPress URL from environment or use default
 	v.wpBaseURL = os.Getenv("WORDPRESS_URL")
 	if v.wpBaseURL == "" {
-		v.wpBaseURL = "https://wordpress.org/news" // Default to WordPress news
+		v.wpBaseURL = "https://gitvn.com" // Default WordPress site
 	}
 
 	// Create WordPress client with cache
@@ -56,7 +77,8 @@ func (v *SSRExampleVerticle) Start(ctx core.FluxorContext) error {
 	v.wpClient.SetCache(v.wpCache)
 	v.wpClient.SetCacheTTL(5 * time.Minute)
 	
-	v.Logger().Info("WordPress client configured with in-memory cache (5min TTL)")
+	logger := core.NewDefaultLogger()
+	logger.Info("WordPress client configured with in-memory cache (5min TTL)")
 	
 	// Create image proxy with caching
 	v.imageProxy = wordpress.NewImageProxy(v.wpBaseURL)
@@ -64,17 +86,41 @@ func (v *SSRExampleVerticle) Start(ctx core.FluxorContext) error {
 	v.imageProxy.SetCacheTTL(24 * time.Hour) // Cache images for 24 hours
 	v.imageProxy.SetTimeout(30 * time.Second)
 	
-	v.Logger().Info("WordPress image proxy configured with cache (24h TTL)")
+	logger.Info("WordPress image proxy configured with cache (24h TTL)")
 
 	// Create server config
 	cfg := web.DefaultFastHTTPServerConfig(":8080")
 	server := web.NewFastHTTPServer(gocmd, cfg)
 	router := server.FastRouter()
 
-	// WordPress API endpoints
-	router.GETFast("/api/wordpress/posts", v.handleWordPressPosts)
-	router.GETFast("/api/wordpress/posts/:id", v.handleWordPressPost)
-	router.GETFast("/api/wordpress/posts/slug/:slug", v.handleWordPressPostBySlug)
+	// Wire dependencies: Repository → Service → Handler
+	eventBus := ctx.EventBus()
+	v.postRepository = adapters.NewWordPressRepository(v.wpClient)
+	v.postQueryService = services.NewPostQueryService(v.postRepository, eventBus)
+	v.postsHandler = handlers.NewPostsHandler(v.postQueryService)
+
+	// Start EventBus consumers for metrics and logging
+	v.postMetrics = services.NewPostMetrics()
+	v.postMetrics.Start(eventBus)
+	logger.Info("Post metrics collector started")
+
+	// Logging consumer
+	loggingConsumer := eventBus.Consumer("post.query.error")
+	loggingConsumer.Handler(func(ctx core.FluxorContext, msg core.Message) error {
+		var data map[string]interface{}
+		if err := msg.DecodeBody(&data); err == nil {
+			if errMsg, ok := data["error"].(string); ok {
+				logger.Error(fmt.Sprintf("Post query error: %s", errMsg))
+			}
+		}
+		return nil
+	})
+	logger.Info("Post query logging consumer started")
+
+	// WordPress API endpoints (using new handlers)
+	router.GETFast("/api/wordpress/posts", v.postsHandler.HandleListPosts)
+	router.GETFast("/api/wordpress/posts/:id", v.postsHandler.HandleGetPost)
+	router.GETFast("/api/wordpress/posts/slug/:slug", v.postsHandler.HandleGetPostBySlug)
 	router.GETFast("/api/wordpress/categories", v.handleWordPressCategories)
 	
 	// WordPress image proxy endpoints
@@ -113,168 +159,47 @@ func (v *SSRExampleVerticle) Start(ctx core.FluxorContext) error {
 		})
 	})
 
+	// Post metrics endpoint
+	router.GETFast("/api/posts/metrics", func(c *web.FastRequestContext) error {
+		return c.JSON(200, v.postMetrics.Stats())
+	})
+
 	// Create SSR handler (points to Node.js SSR server on port 3001)
 	ssrHandler := web.NewSSRHandler("http://localhost:3001")
 	ssrHandler.SetTimeout(10 * time.Second)
 
-	// All other routes go to SSR
-	router.GETFast("/*", ssrHandler.ProxyHandler())
-	router.POSTFast("/*", ssrHandler.ProxyHandler())
+	// All unmatched routes go to SSR (catch-all)
+	router.SetDefaultHandler(func(ctx *web.FastRequestContext) error {
+		// Handle both GET and POST (and other methods) via SSR
+		return ssrHandler.Handle(ctx)
+	})
 
 	v.server = server
 	v.router = router
-
-	v.Logger().Info(fmt.Sprintf("SSR server started with WordPress integration: %s", v.wpBaseURL))
-	return server.Start()
-}
-
-// handleWordPressPosts handles GET /api/wordpress/posts
-func (v *SSRExampleVerticle) handleWordPressPosts(ctx *web.FastRequestContext) error {
-	// Parse query parameters
-	page := 1
-	perPage := 10
-	search := ""
-
-	if pageStr := string(ctx.QueryArgs().Peek("page")); pageStr != "" {
-		if p, err := ctx.QueryArgs().GetUintOrZero("page"); err == nil && p > 0 {
-			page = int(p)
+	// logger.Info(fmt.Sprintf("SSR server started with WordPress integration: %s", v.wpBaseURL))
+    // return server.Start()
+	// Start server in goroutine (non-blocking)
+	// server.Start() is blocking, so we run it in a background goroutine
+	go func() {
+		logger.Info(fmt.Sprintf("SSR server starting with WordPress integration: %s", v.wpBaseURL))
+		if err := server.Start(); err != nil {
+			logger.Error(fmt.Sprintf("SSR server error: %v", err))
 		}
-	}
-	if perPageStr := string(ctx.QueryArgs().Peek("per_page")); perPageStr != "" {
-		if pp, err := ctx.QueryArgs().GetUintOrZero("per_page"); err == nil && pp > 0 {
-			perPage = int(pp)
-		}
-	}
-	if searchStr := string(ctx.QueryArgs().Peek("search")); searchStr != "" {
-		search = searchStr
-	}
+	}()
 
-	// Fetch posts from WordPress
-	opts := &wordpress.GetPostsOptions{
-		Page:    page,
-		PerPage: perPage,
-		Search:  search,
-		OrderBy: "date",
-		Order:   "desc",
-	}
-
-	posts, err := v.wpClient.GetPosts(ctx.Context(), opts)
-	if err != nil {
-		v.Logger().Error(fmt.Sprintf("Failed to fetch WordPress posts: %v", err))
-		return ctx.Error(500, fmt.Sprintf("Failed to fetch posts: %v", err))
-	}
-
-	// Transform to API response format
-	apiPosts := make([]map[string]any, len(posts))
-	for i, post := range posts {
-		apiPosts[i] = map[string]any{
-			"id":        post.ID,
-			"title":     post.Title.Rendered,
-			"content":   post.Content.Rendered,
-			"excerpt":   post.Excerpt.Rendered,
-			"link":      post.Link,
-			"date":      post.Date,
-			"modified":  post.Modified,
-			"author":    post.Author,
-			"categories": post.Categories,
-			"tags":      post.Tags,
-		}
-	}
-
-	// Set cache headers
-	ctx.ResponseHeader().Set("Cache-Control", "public, max-age=300") // 5 minutes
-	ctx.ResponseHeader().Set("X-Cache-Status", "HIT") // Will be updated if cache miss
-	
-	return ctx.JSON(200, map[string]any{
-		"posts": apiPosts,
-		"count": len(apiPosts),
-		"page":  page,
-		"per_page": perPage,
-	})
+	logger.Info("SSR server startup initiated")
+	return nil
 }
 
-// handleWordPressPost handles GET /api/wordpress/posts/:id
-func (v *SSRExampleVerticle) handleWordPressPost(ctx *web.FastRequestContext) error {
-	// Get post ID from path parameters
-	postIDStr := ctx.Param("id")
-	if postIDStr == "" {
-		return ctx.Error(400, "Post ID is required")
-	}
-
-	var postID int
-	if _, err := fmt.Sscanf(postIDStr, "%d", &postID); err != nil {
-		return ctx.Error(400, "Invalid post ID")
-	}
-
-	// Fetch post from WordPress
-	post, err := v.wpClient.GetPost(ctx.Context(), postID)
-	if err != nil {
-		v.Logger().Error(fmt.Sprintf("Failed to fetch WordPress post %d: %v", postID, err))
-		return ctx.Error(500, fmt.Sprintf("Failed to fetch post: %v", err))
-	}
-
-	// Transform to API response format
-	apiPost := map[string]any{
-		"id":        post.ID,
-		"title":     post.Title.Rendered,
-		"content":   post.Content.Rendered,
-		"excerpt":   post.Excerpt.Rendered,
-		"link":      post.Link,
-		"date":      post.Date,
-		"modified":  post.Modified,
-		"author":    post.Author,
-		"categories": post.Categories,
-		"tags":      post.Tags,
-	}
-
-	// Set cache headers
-	ctx.ResponseHeader().Set("Cache-Control", "public, max-age=300") // 5 minutes
-	
-	return ctx.JSON(200, apiPost)
-}
-
-// handleWordPressPostBySlug handles GET /api/wordpress/posts/slug/:slug
-func (v *SSRExampleVerticle) handleWordPressPostBySlug(ctx *web.FastRequestContext) error {
-	// Get slug from path parameters
-	slug := ctx.Param("slug")
-	if slug == "" {
-		return ctx.Error(400, "Post slug is required")
-	}
-
-	// Fetch post from WordPress by slug
-	post, err := v.wpClient.GetPostBySlug(ctx.Context(), slug)
-	if err != nil {
-		v.Logger().Error(fmt.Sprintf("Failed to fetch WordPress post by slug %s: %v", slug, err))
-		return ctx.Error(500, fmt.Sprintf("Failed to fetch post: %v", err))
-	}
-
-	// Transform to API response format
-	apiPost := map[string]any{
-		"id":        post.ID,
-		"title":     post.Title.Rendered,
-		"content":   post.Content.Rendered,
-		"excerpt":   post.Excerpt.Rendered,
-		"link":      post.Link,
-		"slug":      post.Slug,
-		"date":      post.Date,
-		"modified":  post.Modified,
-		"author":    post.Author,
-		"categories": post.Categories,
-		"tags":      post.Tags,
-	}
-
-	// Set cache headers
-	ctx.ResponseHeader().Set("Cache-Control", "public, max-age=300") // 5 minutes
-
-	return ctx.JSON(200, apiPost)
-}
+// Old handlers removed - now using handlers package
 
 // handleWordPressCategories handles GET /api/wordpress/categories
 func (v *SSRExampleVerticle) handleWordPressCategories(ctx *web.FastRequestContext) error {
 	categories, err := v.wpClient.GetCategories(ctx.Context())
 	if err != nil {
-		v.Logger().Error(fmt.Sprintf("Failed to fetch WordPress categories: %v", err))
-		return ctx.Error(500, fmt.Sprintf("Failed to fetch categories: %v", err))
+		core.NewDefaultLogger().Error(fmt.Sprintf("Failed to fetch WordPress categories: %v", err))
+		ctx.Error(fmt.Sprintf("Failed to fetch categories: %v", err), 500)
+		return err
 	}
 
 	// Transform to API response format
@@ -291,7 +216,7 @@ func (v *SSRExampleVerticle) handleWordPressCategories(ctx *web.FastRequestConte
 	}
 
 	// Set cache headers (categories change less frequently)
-	ctx.ResponseHeader().Set("Cache-Control", "public, max-age=1800") // 30 minutes
+	ctx.RequestCtx.Response.Header.Set("Cache-Control", "public, max-age=1800") // 30 minutes
 	
 	return ctx.JSON(200, map[string]any{
 		"categories": apiCategories,
@@ -309,29 +234,41 @@ func (v *SSRExampleVerticle) Stop(ctx core.FluxorContext) error {
 	return v.BaseVerticle.Stop(ctx)
 }
 
+// Build-time variables (set via -ldflags during build)
+var (
+	// Copyright information embedded at build time
+	buildCopyright = "Copyright (c) 2024 Fluxor Framework. All Rights Reserved."
+	buildLicense   = "Proprietary - Unauthorized copying, modification, or distribution is prohibited."
+	buildVersion   = "dev"
+	buildDate      = "unknown"
+)
+
 func main() {
+	// Display copyright notice on startup
+	fmt.Fprintf(os.Stderr, "\n")
+	fmt.Fprintf(os.Stderr, "  %s\n", buildCopyright)
+	fmt.Fprintf(os.Stderr, "  %s\n", buildLicense)
+	if buildVersion != "dev" {
+		fmt.Fprintf(os.Stderr, "  Version: %s (Built: %s)\n", buildVersion, buildDate)
+	}
+	fmt.Fprintf(os.Stderr, "\n")
+
 	// Create main verticle
 	verticle := NewSSRExampleVerticle()
 
-	// Use entrypoint for graceful shutdown
-	app := entrypoint.NewApplication("ssr-example")
-	app.DeployVerticle(verticle)
-
-	// Handle signals for graceful shutdown
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-
-	// Start application
-	if err := app.Start(); err != nil {
+	// Use entrypoint for graceful shutdown (empty config path means no config file)
+	app, err := entrypoint.NewMainVerticle("")
+	if err != nil {
 		panic(err)
 	}
 
-	// Wait for interrupt
-	<-sigChan
+	// Deploy verticle
+	if _, err := app.DeployVerticle(verticle); err != nil {
+		panic(err)
+	}
 
-	// Stop application
-	ctx := context.Background()
-	if err := app.Stop(ctx); err != nil {
+	// Start application (blocks until SIGINT/SIGTERM)
+	if err := app.Start(); err != nil {
 		panic(err)
 	}
 }

@@ -155,7 +155,7 @@ func (p *ImageProxy) HandleFastHTTP(ctx *web.FastRequestContext) error {
 	imagePath := strings.TrimPrefix(path, "/wp-images")
 	imagePath = strings.TrimPrefix(imagePath, "/wp-content")
 	if imagePath == "" || imagePath == "/" {
-		ctx.Error(400, "Image path required")
+		ctx.Error("Image path required", 400)
 		return fmt.Errorf("image path required")
 	}
 
@@ -173,18 +173,17 @@ func (p *ImageProxy) HandleFastHTTP(ctx *web.FastRequestContext) error {
 	// Get image from WordPress
 	imageData, contentType, err := p.ProxyImage(ctx.Context(), imagePath)
 	if err != nil {
-		ctx.Logger().Error(fmt.Sprintf("Failed to proxy image %s: %v", imagePath, err))
-		ctx.Error(502, "Failed to fetch image")
+		ctx.Error(fmt.Sprintf("Failed to fetch image: %v", err), 502)
 		return err
 	}
 
 	// Set headers
-	ctx.SetContentType(contentType)
-	ctx.ResponseHeader().Set("Cache-Control", "public, max-age=86400") // 24 hours
-	ctx.ResponseHeader().Set("X-Cache-Status", "HIT") // Could be enhanced to detect cache hits
+	ctx.RequestCtx.SetContentType(contentType)
+	ctx.RequestCtx.Response.Header.Set("Cache-Control", "public, max-age=86400") // 24 hours
+	ctx.RequestCtx.Response.Header.Set("X-Cache-Status", "HIT") // Could be enhanced to detect cache hits
 
 	// Set response body
-	ctx.SetBody(imageData)
+	ctx.RequestCtx.SetBody(imageData)
 
 	return nil
 }

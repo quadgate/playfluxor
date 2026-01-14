@@ -2,7 +2,7 @@
 
 Hướng dẫn cấu hình SSR app với WordPress site.
 
-## WordPress Site: http://194.233.73.36:9999/
+## WordPress Site: https://gitvn.com/
 
 WordPress site này đã được kiểm tra và REST API đang hoạt động tốt.
 
@@ -10,10 +10,10 @@ WordPress site này đã được kiểm tra và REST API đang hoạt động t
 
 ```bash
 # Test REST API
-curl "http://194.233.73.36:9999/wp-json/wp/v2/posts?per_page=1"
+curl "https://gitvn.com/wp-json/wp/v2/posts?per_page=1"
 
 # Test categories
-curl "http://194.233.73.36:9999/wp-json/wp/v2/categories"
+curl "https://gitvn.com/wp-json/wp/v2/categories"
 ```
 
 ## Cấu hình SSR App
@@ -22,7 +22,7 @@ curl "http://194.233.73.36:9999/wp-json/wp/v2/categories"
 
 ```bash
 # Set WordPress URL
-export WORDPRESS_URL="http://194.233.73.36:9999"
+export WORDPRESS_URL="https://gitvn.com"
 
 # Run SSR app
 cd cmd/ssr-example
@@ -43,7 +43,7 @@ if v.wpBaseURL == "" {
 // Thành:
 v.wpBaseURL = os.Getenv("WORDPRESS_URL")
 if v.wpBaseURL == "" {
-    v.wpBaseURL = "http://194.233.73.36:9999" // Your WordPress site
+    v.wpBaseURL = "https://gitvn.com" // Your WordPress site
 }
 ```
 
@@ -85,8 +85,8 @@ curl "http://localhost:8080/wp-content/uploads/2024/01/image.jpg"
 
 ## Current WordPress Content
 
-- **Site**: http://194.233.73.36:9999/
-- **REST API**: http://194.233.73.36:9999/wp-json/
+- **Site**: https://gitvn.com/
+- **REST API**: https://gitvn.com/wp-json/
 - **Posts**: 1 post ("Chào tất cả mọi người!")
 - **Status**: Active ✅
 

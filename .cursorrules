@@ -308,6 +308,28 @@ result, err := ctx.GoCMD().ExecuteBlocking(func() (interface{}, error) {
 }, 10*time.Second)
 ```
 
+### Using ExecuteOn() for I/O-Bound Operations
+```go
+// For I/O-bound async operations (HTTP server startup, background tasks)
+func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
+    // Use ExecuteOn() instead of go func() for I/O-bound work
+    v.ExecuteOn(func() {
+        logger.Info("Starting HTTP server on " + addr)
+        if err := server.Start(); err != nil {
+            logger.Error("Server error: " + err.Error())
+        }
+    })
+    return nil
+}
+```
+
+**When to use:**
+- ✅ Starting HTTP servers (blocking I/O)
+- ✅ Background I/O-bound tasks
+- ✅ Async operations that don't need WorkerPool
+- ❌ NOT for CPU-bound work (use `SubmitBlocking()` instead)
+- ❌ NOT for event loop work (use `RunOnEventLoop()` instead)
+
 ## Anti-Patterns (DO NOT DO)
 
 ### ❌ Blocking Reactor
@@ -328,6 +350,40 @@ func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
     }
 }
 ```
+
+### ❌ Direct Goroutine Spawning for I/O-Bound Operations
+```go
+// BAD: Using go func() directly for I/O-bound operations
+func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
+    go func() {
+        // Starting HTTP server or other I/O-bound work
+        if err := server.Start(); err != nil {
+            logger.Error("Server error: " + err.Error())
+        }
+    }()
+    return nil
+}
+```
+
+**Use `ExecuteOn()` instead:**
+```go
+// GOOD: Use BaseVerticle.ExecuteOn() for I/O-bound async operations
+func (v *MyVerticle) doStart(ctx core.FluxorContext) error {
+    v.ExecuteOn(func() {
+        // Starting HTTP server or other I/O-bound work
+        if err := server.Start(); err != nil {
+            logger.Error("Server error: " + err.Error())
+        }
+    })
+    return nil
+}
+```
+
+**Why:**
+- `ExecuteOn()` is the Fluxor pattern for I/O-bound async operations
+- Better lifecycle management through BaseVerticle
+- Consistent with Fluxor's event-driven architecture
+- Avoids direct goroutine spawning which breaks Fluxor patterns
 
 ### ❌ Shared Mutable State
 ```go

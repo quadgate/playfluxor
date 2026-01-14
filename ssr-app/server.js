@@ -12,12 +12,40 @@ const port = process.env.PORT || 3001;
 async function createServer() {
   const app = express();
 
-  // Serve static files
-  const distPath = isProduction
-    ? path.resolve(__dirname, './dist/client')
-    : path.resolve(__dirname, './dist/client');
+  let vite;
+  let render;
 
-  app.use(express.static(distPath, { index: false }));
+  if (isProduction) {
+    // Production: serve static files and use built server bundle
+    const distPath = path.resolve(__dirname, './dist/client');
+    app.use(express.static(distPath, { index: false }));
+
+    const serverEntryPath = path.resolve(__dirname, './dist/server/entry-server.js');
+    const { render: serverRender } = await import(serverEntryPath);
+    render = serverRender;
+  } else {
+    // Development: create Vite server
+    const { createServer: createViteServer } = await import('vite');
+    vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'custom',
+      ssr: {
+        // Prefer ESM version for better compatibility
+        resolve: {
+          externalConditions: ['import', 'module', 'default'],
+        },
+      },
+    });
+
+    // Use Vite's connect instance as middleware
+    app.use(vite.middlewares);
+
+    // Load entry-server through Vite (handles TSX/TS files)
+    // Use absolute path for better resolution
+    const serverEntryPath = path.resolve(__dirname, './src/entry-server.tsx');
+    const serverEntry = await vite.ssrLoadModule(serverEntryPath);
+    render = serverEntry.render;
+  }
 
   // WordPress API endpoints are handled by Go backend
   // This server only handles SSR rendering
@@ -27,41 +55,27 @@ async function createServer() {
     try {
       const url = req.originalUrl;
 
-      // In production, use built server bundle
-      // In development, we'll need to handle this differently
-      let render;
-      if (isProduction) {
-        const serverEntryPath = path.resolve(__dirname, './dist/server/entry-server.js');
-        const { render: serverRender } = await import(serverEntryPath);
-        render = serverRender;
-      } else {
-        // Development: use Vite's SSR
-        const { createServer: createViteServer } = await import('vite');
-        const vite = await createViteServer({
-          server: { middlewareMode: true },
-          appType: 'custom',
-        });
-        app.use(vite.ssrLoadModule);
-
-        // For dev, we'll do a simpler approach
-        const { renderToString } = await import('react-dom/server');
-        const { default: App } = await import('./src/App.tsx');
-        const React = await import('react');
-        render = () => renderToString(React.createElement(App));
-      }
-
-      const appHtml = render(url);
+      const appHtml = await render(url);
 
       // Read index.html
-      const templatePath = path.resolve(distPath, './index.html');
-      let template = fs.readFileSync(templatePath, 'utf-8');
+      let template;
+      if (isProduction) {
+        const templatePath = path.resolve(__dirname, './dist/client/index.html');
+        template = fs.readFileSync(templatePath, 'utf-8');
+      } else {
+        // Development: get HTML from Vite
+        template = await vite.transformIndexHtml(url, fs.readFileSync(path.resolve(__dirname, './index.html'), 'utf-8'));
+      }
 
       // Replace SSR placeholder with rendered content
       const html = template.replace('<!-- SSR_CONTENT -->', appHtml);
 
       res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
     } catch (e) {
-      console.error(e);
+      console.error('SSR Error:', e);
+      if (vite) {
+        vite.ssrFixStacktrace(e);
+      }
       res.status(500).end(e.message);
     }
   });

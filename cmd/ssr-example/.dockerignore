@@ -1,0 +1,34 @@
+# Build artifacts
+dist/
+*.exe
+*.test
+*.out
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Documentation
+*.md
+!README.md
+
+# Scripts (not needed in container)
+build.sh
+*.sh
+
+# Test files
+*_test.go
+
+# Node.js (SSR app runs separately)
+node_modules/
+npm-debug.log*

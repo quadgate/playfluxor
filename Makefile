@@ -173,3 +173,74 @@ loadtest-clean:
 	@rm -rf $(LOADTEST_BIN_DIR)
 	@echo "Loadtest artifacts cleaned"
 
+.PHONY: ssr-build ssr-build-linux ssr-build-darwin ssr-build-windows ssr-build-all ssr-clean
+
+# SSR App binary build configuration
+SSR_BUILD_DIR = cmd/ssr-example/dist
+SSR_VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
+SSR_BUILD_DATE = $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
+SSR_BUILD_FLAGS = -ldflags="-s -w -X 'main.buildCopyright=Copyright (c) 2024 Fluxor Framework. All Rights Reserved.' -X 'main.buildLicense=Proprietary - Unauthorized copying, modification, or distribution is prohibited.' -X 'main.buildVersion=$(SSR_VERSION)' -X 'main.buildDate=$(SSR_BUILD_DATE)'"
+
+# Build SSR app binary for Linux (AMD64) - optimized for production
+ssr-build-linux:
+	@echo "Building SSR app for Linux AMD64..."
+	@mkdir -p $(SSR_BUILD_DIR)
+	@cd cmd/ssr-example && \
+		CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+		go build $(SSR_BUILD_FLAGS) -o ../../$(SSR_BUILD_DIR)/ssr-app-linux-amd64 main.go
+	@echo "✓ Binary built: $(SSR_BUILD_DIR)/ssr-app-linux-amd64"
+	@ls -lh $(SSR_BUILD_DIR)/ssr-app-linux-amd64
+
+# Build SSR app binary for macOS (ARM64 - Apple Silicon)
+ssr-build-darwin:
+	@echo "Building SSR app for macOS ARM64..."
+	@mkdir -p $(SSR_BUILD_DIR)
+	@cd cmd/ssr-example && \
+		CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 \
+		go build $(SSR_BUILD_FLAGS) -o ../../$(SSR_BUILD_DIR)/ssr-app-darwin-arm64 main.go
+	@echo "✓ Binary built: $(SSR_BUILD_DIR)/ssr-app-darwin-arm64"
+	@ls -lh $(SSR_BUILD_DIR)/ssr-app-darwin-arm64
+
+# Build SSR app binary for macOS (AMD64 - Intel)
+ssr-build-darwin-amd64:
+	@echo "Building SSR app for macOS AMD64..."
+	@mkdir -p $(SSR_BUILD_DIR)
+	@cd cmd/ssr-example && \
+		CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 \
+		go build $(SSR_BUILD_FLAGS) -o ../../$(SSR_BUILD_DIR)/ssr-app-darwin-amd64 main.go
+	@echo "✓ Binary built: $(SSR_BUILD_DIR)/ssr-app-darwin-amd64"
+	@ls -lh $(SSR_BUILD_DIR)/ssr-app-darwin-amd64
+
+# Build SSR app binary for Windows (AMD64)
+ssr-build-windows:
+	@echo "Building SSR app for Windows AMD64..."
+	@mkdir -p $(SSR_BUILD_DIR)
+	@cd cmd/ssr-example && \
+		CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+		go build $(SSR_BUILD_FLAGS) -o ../../$(SSR_BUILD_DIR)/ssr-app-windows-amd64.exe main.go
+	@echo "✓ Binary built: $(SSR_BUILD_DIR)/ssr-app-windows-amd64.exe"
+	@ls -lh $(SSR_BUILD_DIR)/ssr-app-windows-amd64.exe
+
+# Build SSR app binary for all platforms
+ssr-build-all: ssr-build-linux ssr-build-darwin ssr-build-windows
+	@echo ""
+	@echo "✓ All binaries built successfully!"
+	@echo "Output directory: $(SSR_BUILD_DIR)/"
+	@ls -lh $(SSR_BUILD_DIR)/
+
+# Build SSR app binary for current platform (default)
+ssr-build:
+	@echo "Building SSR app for current platform..."
+	@mkdir -p $(SSR_BUILD_DIR)
+	@cd cmd/ssr-example && \
+		CGO_ENABLED=0 \
+		go build $(SSR_BUILD_FLAGS) -o ../../$(SSR_BUILD_DIR)/ssr-app main.go
+	@echo "✓ Binary built: $(SSR_BUILD_DIR)/ssr-app"
+	@ls -lh $(SSR_BUILD_DIR)/ssr-app
+
+# Clean SSR build artifacts
+ssr-clean:
+	@echo "Cleaning SSR build artifacts..."
+	@rm -rf $(SSR_BUILD_DIR)
+	@echo "SSR build artifacts cleaned"
+
