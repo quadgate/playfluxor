@@ -127,3 +127,4 @@ main
 
 # Private modules
 pkg/private/
+.cursor
