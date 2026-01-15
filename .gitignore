@@ -128,3 +128,5 @@ main
 # Private modules
 pkg/private/
 .cursor
+AI_GUIDE.md
+.cursorrules
