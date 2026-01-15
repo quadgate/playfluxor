@@ -125,13 +125,18 @@ func (s *PostQueryService) ListPosts(ctx context.Context, opts ListPostsOptions)
 
 // GetPost gets a single post by ID
 func (s *PostQueryService) GetPost(ctx context.Context, id int) (*domain.Post, error) {
+	logger := core.NewDefaultLogger()
+	logger.Info(fmt.Sprintf("[Service] GetPost called: id=%d", id))
+	
 	// Publish event: query started
 	_ = s.eventBus.Publish("post.query.started", map[string]interface{}{
 		"id": id,
 	})
 
+	logger.Info(fmt.Sprintf("[Service] Calling repository.FindByID(%d)", id))
 	post, err := s.repository.FindByID(ctx, id)
 	if err != nil {
+		logger.Error(fmt.Sprintf("[Service] Repository.FindByID(%d) failed: %v", id, err))
 		_ = s.eventBus.Publish("post.query.error", map[string]interface{}{
 			"id":    id,
 			"error": err.Error(),
@@ -139,8 +144,12 @@ func (s *PostQueryService) GetPost(ctx context.Context, id int) (*domain.Post, e
 		return nil, err
 	}
 
+	logger.Info(fmt.Sprintf("[Service] Repository returned post: ID=%d, Title=%s, Status=%s", 
+		post.ID, post.Title, post.Status))
+
 	// Only return published posts
 	if !post.IsPublished() {
+		logger.Info(fmt.Sprintf("[Service] Post %d is not published (status=%s), returning error", id, post.Status))
 		_ = s.eventBus.Publish("post.query.error", map[string]interface{}{
 			"id":    id,
 			"error": "post not published",
@@ -148,6 +157,7 @@ func (s *PostQueryService) GetPost(ctx context.Context, id int) (*domain.Post, e
 		return nil, domain.ErrPostNotPublished
 	}
 
+	logger.Info(fmt.Sprintf("[Service] Post %d is published, returning", id))
 	_ = s.eventBus.Publish("post.fetched", map[string]interface{}{
 		"id": id,
 	})

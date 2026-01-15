@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/fluxorio/fluxor/pkg/cache"
@@ -46,6 +47,7 @@ type SSRExampleVerticle struct {
 	postQueryService *services.PostQueryService
 	postsHandler     *handlers.PostsHandler
 	postMetrics      *services.PostMetrics
+	analytics        *services.AnalyticsService
 }
 
 // NewSSRExampleVerticle creates a new SSR example verticle
@@ -115,6 +117,28 @@ func (v *SSRExampleVerticle) Start(ctx core.FluxorContext) error {
 	v.postRepository = adapters.NewWordPressRepository(v.wpClient)
 	v.postQueryService = services.NewPostQueryService(v.postRepository, eventBus)
 	v.postsHandler = handlers.NewPostsHandler(v.postQueryService)
+	
+	// Initialize analytics service
+	v.analytics = services.NewAnalyticsService()
+	logger.Info("Analytics service started")
+	
+	// Track page views for all routes using middleware (register BEFORE routes)
+	router.UseFast(func(next web.FastRequestHandler) web.FastRequestHandler {
+		return func(c *web.FastRequestContext) error {
+			// Record page view before handling request
+			path := string(c.RequestCtx.Path())
+			// Skip API endpoints and static assets
+			if !strings.HasPrefix(path, "/api/") && 
+			   !strings.HasPrefix(path, "/wp-") &&
+			   !strings.HasPrefix(path, "/vite.svg") &&
+			   !strings.HasPrefix(path, "/favicon") {
+				ip := c.RequestCtx.RemoteIP().String()
+				userAgent := string(c.RequestCtx.UserAgent())
+				v.analytics.RecordPageView(path, ip, userAgent)
+			}
+			return next(c)
+		}
+	})
 
 	// Start EventBus consumers for metrics and logging
 	v.postMetrics = services.NewPostMetrics()
@@ -133,6 +157,24 @@ func (v *SSRExampleVerticle) Start(ctx core.FluxorContext) error {
 		return nil
 	})
 	logger.Info("Post query logging consumer started")
+
+	// Track page views for all routes using middleware (register BEFORE routes)
+	router.UseFast(func(next web.FastRequestHandler) web.FastRequestHandler {
+		return func(c *web.FastRequestContext) error {
+			// Record page view before handling request
+			path := string(c.RequestCtx.Path())
+			// Skip API endpoints and static assets
+			if !strings.HasPrefix(path, "/api/") && 
+			   !strings.HasPrefix(path, "/wp-") &&
+			   !strings.HasPrefix(path, "/vite.svg") &&
+			   !strings.HasPrefix(path, "/favicon") {
+				ip := c.RequestCtx.RemoteIP().String()
+				userAgent := string(c.RequestCtx.UserAgent())
+				v.analytics.RecordPageView(path, ip, userAgent)
+			}
+			return next(c)
+		}
+	})
 
 	// WordPress API endpoints (using new handlers)
 	router.GETFast("/api/wordpress/posts", v.postsHandler.HandleListPosts)
@@ -179,6 +221,18 @@ func (v *SSRExampleVerticle) Start(ctx core.FluxorContext) error {
 	// Post metrics endpoint
 	router.GETFast("/api/posts/metrics", func(c *web.FastRequestContext) error {
 		return c.JSON(200, v.postMetrics.Stats())
+	})
+	
+	// Analytics endpoint (who is using the site)
+	router.GETFast("/api/analytics", func(c *web.FastRequestContext) error {
+		// Return analytics stats
+		return c.JSON(200, v.analytics.GetStats())
+	})
+	
+	// Analytics endpoint (who is using the site)
+	router.GETFast("/api/analytics", func(c *web.FastRequestContext) error {
+		// Return analytics stats
+		return c.JSON(200, v.analytics.GetStats())
 	})
 
 	// Create SSR handler (points to Node.js SSR server on port 3001)

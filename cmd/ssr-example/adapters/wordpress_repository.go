@@ -104,24 +104,36 @@ func (r *WordPressRepository) FindAll(ctx context.Context, query *domain.PostQue
 
 // FindByID finds a post by ID
 func (r *WordPressRepository) FindByID(ctx context.Context, id int) (*domain.Post, error) {
+	logger := core.NewDefaultLogger()
+	logger.Info(fmt.Sprintf("[Repository] FindByID called: id=%d", id))
+	
 	if id <= 0 {
+		logger.Error(fmt.Sprintf("[Repository] Invalid post ID: %d", id))
 		return nil, domain.ErrInvalidPostID
 	}
 
+	logger.Info(fmt.Sprintf("[Repository] Calling WordPress client.GetPost(%d)", id))
 	wpPost, err := r.client.GetPost(ctx, id)
 	if err != nil {
+		logger.Error(fmt.Sprintf("[Repository] WordPress client.GetPost(%d) failed: %v", id, err))
 		return nil, fmt.Errorf("failed to fetch post %d: %w", id, err)
 	}
 
 	if wpPost == nil {
+		logger.Info(fmt.Sprintf("[Repository] WordPress returned nil for post ID %d", id))
 		return nil, domain.ErrPostNotFound
 	}
+
+	logger.Info(fmt.Sprintf("[Repository] WordPress returned post: ID=%d, Title=%s, Status=%s", 
+		wpPost.ID, wpPost.Title.Rendered, wpPost.Status))
 
 	post := r.transformToDomain(wpPost)
 	if post == nil {
+		logger.Info(fmt.Sprintf("[Repository] transformToDomain returned nil for post ID %d", id))
 		return nil, domain.ErrPostNotFound
 	}
 
+	logger.Info(fmt.Sprintf("[Repository] Transformed post: ID=%d, Title=%s", post.ID, post.Title))
 	return post, nil
 }
 

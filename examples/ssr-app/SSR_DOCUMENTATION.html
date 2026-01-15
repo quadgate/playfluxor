@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hiểu Rõ Cơ Chế Server-Side Rendering (SSR) với React và Vite</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            color: #333;
+        }
+        h1 { color: #2c3e50; border-bottom: 3px solid #3498db; padding-bottom: 10px; }
+        h2 { color: #34495e; margin-top: 30px; border-bottom: 2px solid #ecf0f1; padding-bottom: 8px; }
+        h3 { color: #7f8c8d; margin-top: 25px; }
+        h4 { color: #95a5a6; margin-top: 20px; }
+        pre { background: #f4f4f4; padding: 15px; border-radius: 5px; overflow-x: auto; }
+        code { background: #f4f4f4; padding: 2px 6px; border-radius: 3px; font-family: 'Courier New', monospace; }
+        pre code { background: none; padding: 0; }
+        table { border-collapse: collapse; width: 100%; margin: 20px 0; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background-color: #3498db; color: white; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+        .mermaid { margin: 30px 0; text-align: center; }
+        ul, ol { margin: 15px 0; padding-left: 30px; }
+        li { margin: 8px 0; }
+    </style>
+</head>
+<body>
+
+<h1>Hiểu Rõ Cơ Chế Server-Side Rendering (SSR) với React và Vite</h1>
+
+<h2>Giới Thiệu</h2>
+<p>Server-Side Rendering (SSR) là kỹ thuật render React components trên server trước khi gửi HTML về client. Điều này giúp cải thiện SEO, performance và user experience. Bài viết này sẽ giải thích chi tiết cơ chế SSR trong một ứng dụng React được tích hợp với Go backend và WordPress.</p>
+
+<h3>Lợi Ích của SSR</h3>
+<ul>
+    <li><strong>SEO (Search Engine Optimization)</strong>: HTML có sẵn nội dung khi bot crawl, search engines có thể index ngay lập tức</li>
+    <li><strong>Performance</strong>: First Contentful Paint (FCP) nhanh hơn, user thấy nội dung ngay</li>
+    <li><strong>Security</strong>: Source code không bị expose trong production</li>
+    <li><strong>User Experience</strong>: Nội dung hiển thị ngay cả khi JavaScript chậm</li>
+</ul>
+
+<h2>1. Kiến Trúc Tổng Quan</h2>
+<p>Hệ thống SSR này sử dụng kiến trúc 3 tầng:</p>
+<ol>
+    <li><strong>Go Server (Port 8050)</strong>: Backend API và reverse proxy</li>
+    <li><strong>Node.js SSR Server (Port 3001)</strong>: Xử lý SSR rendering</li>
+    <li><strong>React Application</strong>: Frontend với React Router</li>
+</ol>
+
+<h3>Sơ Đồ 1: Kiến Trúc Tổng Quan</h3>
+<div class="mermaid">
+flowchart TB
+    Browser[Browser Client] -->|HTTP Request| GoServer[Go Server :8050]
+    GoServer -->|Proxy Request| SSRNode[Node.js SSR Server :3001]
+    
+    subgraph DevMode[Development Mode]
+        SSRNode -->|Load via Vite| ViteDev[Vite Dev Server]
+        ViteDev -->|Transform TSX| EntryServer[entry-server.tsx]
+        EntryServer -->|renderToString| ReactSSR[React SSR]
+        ReactSSR -->|HTML String| SSRNode
+        ViteDev -->|Transform HTML| IndexHTML[index.html template]
+    end
+    
+    subgraph ProdMode[Production Mode]
+        SSRNode -->|Import| BuiltServer[dist/server/entry-server.js]
+        BuiltServer -->|renderToString| ReactSSR2[React SSR]
+        ReactSSR2 -->|HTML String| SSRNode
+        SSRNode -->|Read| BuiltHTML[dist/client/index.html]
+    end
+    
+    SSRNode -->|Merge HTML| FinalHTML[Final HTML Response]
+    FinalHTML -->|Return| GoServer
+    GoServer -->|Response| Browser
+    Browser -->|Hydrate| ClientJS[Client JavaScript Bundle]
+</div>
+
+<h2>2. Request Flow Chi Tiết</h2>
+
+<h3>Sơ Đồ 2: Request Flow Sequence</h3>
+<div class="mermaid">
+sequenceDiagram
+    participant Browser
+    participant GoServer as Go Server :8050
+    participant NodeSSR as Node.js SSR :3001
+    participant EntryServer as entry-server.tsx/js
+    participant ReactDOM as react-dom/server
+    participant HTMLTemplate as index.html
+    participant ClientJS as Client Bundle
+    
+    Browser->>GoServer: GET /posts
+    GoServer->>NodeSSR: Proxy request to :3001
+    NodeSSR->>EntryServer: import render()
+    EntryServer->>EntryServer: Parse URL → location="/posts"
+    EntryServer->>GoServer: Fetch data from /api/wordpress/posts
+    GoServer-->>EntryServer: JSON data
+    EntryServer->>ReactDOM: renderToString(<PostsPage />)
+    ReactDOM-->>EntryServer: HTML string: "<div>Posts...</div>"
+    EntryServer->>HTMLTemplate: Read template
+    HTMLTemplate-->>EntryServer: Template with <script> tags
+    EntryServer->>EntryServer: Inject HTML into <div id="root">
+    EntryServer-->>NodeSSR: Complete HTML document
+    NodeSSR-->>GoServer: HTML response
+    GoServer-->>Browser: Final HTML
+    Browser->>Browser: Parse HTML + Load CSS
+    Browser->>ClientJS: Load JS bundle
+    ClientJS->>Browser: React.hydrate() - Attach event listeners
+</div>
+
+<h2>3. Development Mode</h2>
+<p>Trong development mode, hệ thống sử dụng Vite dev server để transform code on-the-fly.</p>
+
+<h3>Sơ Đồ 3: Development Mode Flow</h3>
+<div class="mermaid">
+flowchart LR
+    Request[HTTP Request] --> GoProxy[Go Server Proxy]
+    GoProxy --> NodeSSR[Node.js SSR Server]
+    
+    subgraph DevServer[Vite Dev Server]
+        NodeSSR --> ViteMiddleware[Vite Middleware]
+        ViteMiddleware --> TransformTSX[Transform TSX/TS]
+        TransformTSX --> HMR[Hot Module Replacement]
+        HMR --> SourceFiles[Serve Source Files]
+    end
+    
+    NodeSSR --> LoadEntry[Load entry-server.tsx]
+    LoadEntry --> ViteSSRLoad[vite.ssrLoadModule]
+    ViteSSRLoad --> RenderReact[Render React]
+    RenderReact --> HTMLString[HTML String]
+    
+    NodeSSR --> ReadTemplate[Read index.html]
+    ReadTemplate --> ViteTransform[vite.transformIndexHtml]
+    ViteTransform --> InjectHTML[Inject HTML into template]
+    InjectHTML --> Response[HTML Response]
+    
+    SourceFiles -.->|HMR Updates| Browser[Browser]
+</div>
+
+<h3>Đặc Điểm Development Mode</h3>
+<ul>
+    <li><strong>Vite Dev Server</strong>: Transform TSX/TS files on-the-fly</li>
+    <li><strong>Hot Module Replacement (HMR)</strong>: Auto-reload khi code thay đổi</li>
+    <li><strong>Source Files Exposed</strong>: <code>.tsx</code>, <code>.ts</code>, <code>.css</code> files được serve trực tiếp</li>
+    <li><strong>Slower Performance</strong>: Transform code mỗi request</li>
+</ul>
+
+<h2>4. Production Mode</h2>
+<p>Khi build ra production, tất cả code được bundle và optimize.</p>
+
+<h3>Sơ Đồ 4: Production Mode Flow</h3>
+<div class="mermaid">
+flowchart LR
+    Request[HTTP Request] --> GoProxy[Go Server Proxy]
+    GoProxy --> NodeSSR[Node.js SSR Server]
+    
+    subgraph StaticFiles[Static Files]
+        NodeSSR --> ServeStatic[express.static dist/client]
+        ServeStatic --> BundledJS[Bundled JS/CSS]
+        ServeStatic --> HTMLTemplate[dist/client/index.html]
+    end
+    
+    subgraph ServerBundle[Server Bundle]
+        NodeSSR --> ImportServer[import dist/server/entry-server.js]
+        ImportServer --> RenderFunction[render function]
+        RenderFunction --> RenderReact[Render React]
+        RenderReact --> HTMLString[HTML String]
+    end
+    
+    HTMLString --> MergeHTML[Merge with template]
+    HTMLTemplate --> MergeHTML
+    MergeHTML --> Response[HTML Response]
+</div>
+
+<h3>Đặc Điểm Production Mode</h3>
+<ul>
+    <li><strong>Pre-built Bundles</strong>: Code đã được bundle và minify</li>
+    <li><strong>No Source Files</strong>: Chỉ bundle được serve, source code ẩn</li>
+    <li><strong>Fast Performance</strong>: Không cần transform, chỉ import bundle</li>
+    <li><strong>Optimized</strong>: Code splitting, tree shaking, minification</li>
+</ul>
+
+<h2>5. Build Process</h2>
+
+<h3>Sơ Đồ 5: Build Process Flow</h3>
+<div class="mermaid">
+flowchart TB
+    subgraph Input[Input Files]
+        EntryServer[src/entry-server.tsx]
+        EntryClient[src/entry-client.tsx]
+        IndexHTML[index.html]
+        Components[React Components]
+        Styles[CSS Files]
+    end
+    
+    subgraph BuildCommands[Build Commands]
+        BuildClient["npm run build:client<br/>vite build --outDir dist/client"]
+        BuildServer["npm run build:server<br/>vite build --ssr src/entry-server.tsx<br/>--outDir dist/server"]
+    end
+    
+    subgraph Output[Output Structure]
+        ClientDist[dist/client/]
+        ClientDist --> ClientHTML[index.html]
+        ClientDist --> ClientAssets[assets/]
+        ClientAssets --> ClientJS[index-abc123.js<br/>minified, bundled]
+        ClientAssets --> ClientCSS[index-def456.css<br/>minified, bundled]
+        
+        ServerDist[dist/server/]
+        ServerDist --> ServerJS[entry-server.js<br/>bundled SSR function]
+    end
+    
+    Input --> BuildCommands
+    BuildCommands --> Output
+</div>
+
+<h3>Build Commands</h3>
+<pre><code># Build client bundle
+npm run build:client
+# → Tạo dist/client/ với:
+#   - index.html (template)
+#   - assets/index-abc123.js (bundled, minified)
+#   - assets/index-def456.css (bundled, minified)
+
+# Build server bundle
+npm run build:server
+# → Tạo dist/server/entry-server.js (bundled SSR render function)
+
+# Build cả hai
+npm run build</code></pre>
+
+<h2>6. Hydration Process</h2>
+<p>Sau khi browser nhận HTML từ server, client-side code sẽ "hydrate" để attach event listeners.</p>
+
+<h3>Sơ Đồ 6: Hydration Process</h3>
+<div class="mermaid">
+sequenceDiagram
+    participant Server
+    participant Browser
+    participant HTMLDoc as HTML Document
+    participant ClientJS as Client Bundle
+    participant ReactDOM as react-dom/client
+    
+    Server->>Browser: HTML with SSR content
+    Browser->>HTMLDoc: Parse HTML
+    HTMLDoc->>HTMLDoc: Display content immediately
+    Browser->>ClientJS: Load JS bundle
+    ClientJS->>ClientJS: Check hasSSRContent
+    alt Has SSR Content
+        ClientJS->>ReactDOM: createRoot(root, { hydrate: true })
+        ReactDOM->>HTMLDoc: Attach event listeners
+        ReactDOM->>HTMLDoc: Match existing DOM
+        ReactDOM->>HTMLDoc: Enable interactivity
+    else No SSR Content
+        ClientJS->>ReactDOM: createRoot(root)
+        ReactDOM->>HTMLDoc: Render from scratch
+    end
+    ReactDOM-->>Browser: App is interactive
+</div>
+
+<h3>Code: entry-client.tsx</h3>
+<pre><code>import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import App from './App';
+
+// Hydrate the server-rendered HTML
+const rootElement = document.getElementById('root');
+
+if (!rootElement) {
+  throw new Error('Root element not found');
+}
+
+// Check if we have server-rendered content
+const hasSSRContent = rootElement.innerHTML.trim() !== '' && 
+  !rootElement.innerHTML.includes('<!-- SSR_CONTENT -->');
+
+if (hasSSRContent) {
+  // Hydrate existing server-rendered content
+  createRoot(rootElement, { hydrate: true }).render(
+    &lt;StrictMode&gt;
+      &lt;ErrorBoundary&gt;
+        &lt;BrowserRouter&gt;
+          &lt;App /&gt;
+        &lt;/BrowserRouter&gt;
+      &lt;/ErrorBoundary&gt;
+    &lt;/StrictMode&gt;
+  );
+} else {
+  // Client-side only rendering (fallback)
+  createRoot(rootElement).render(
+    &lt;StrictMode&gt;
+      &lt;ErrorBoundary&gt;
+        &lt;BrowserRouter&gt;
+          &lt;App /&gt;
+        &lt;/BrowserRouter&gt;
+      &lt;/ErrorBoundary&gt;
+    &lt;/StrictMode&gt;
+  );
+}</code></pre>
+
+<h2>7. Code Examples</h2>
+
+<h3>7.1 Entry Server (entry-server.tsx)</h3>
+<p>File này chứa function <code>render()</code> để render React components:</p>
+<pre><code>import { renderToString } from 'react-dom/server';
+import App from './App';
+import PostsPage from './pages/PostsPage';
+
+// Helper to fetch post data for SSR
+async function fetchPostForSSR(postId: string): Promise&lt;any&gt; {
+  const apiUrl = process.env.API_URL || 
+    (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:8050');
+  
+  const apiEndpoint = apiUrl 
+    ? `${apiUrl}/api/wordpress/posts/${postId}`
+    : `/api/wordpress/posts/${postId}`;
+  
+  const response = await fetch(apiEndpoint, {
+    headers: { 'Accept': 'application/json' },
+  });
+  
+  if (!response.ok) return null;
+  return await response.json();
+}
+
+export async function render(url: string) {
+  // 1. Parse URL → location
+  let location = url.split('?')[0].split('#')[0];
+  if (!location.startsWith('/')) {
+    location = '/' + location;
+  }
+  
+  // 2. Detect route and fetch data if needed
+  const postDetailMatch = location.match(/^\/post\/(\d+)$/);
+  if (postDetailMatch) {
+    const postId = postDetailMatch[1];
+    const postData = await fetchPostForSSR(postId);
+  }
+  
+  // 3. Render React component với StaticRouter
+  const { StaticRouter } = await import('react-router-dom');
+  const html = renderToString(
+    &lt;StaticRouter location={location}&gt;
+      &lt;PostsPage /&gt;
+    &lt;/StaticRouter&gt;
+  );
+  
+  // 4. Return HTML string
+  return html;
+}</code></pre>
+
+<h3>7.2 Server Handler (server.js)</h3>
+<p>File này xử lý request và merge HTML:</p>
+<pre><code>import express from 'express';
+import fs from 'fs';
+import path from 'path';
+
+const isProduction = process.env.NODE_ENV === 'production';
+
+async function createServer() {
+  const app = express();
+  let vite;
+  let render;
+
+  if (isProduction) {
+    // Production: serve static files and use built server bundle
+    const distPath = path.resolve(__dirname, './dist/client');
+    app.use(express.static(distPath, { index: false }));
+
+    const serverEntryPath = path.resolve(__dirname, './dist/server/entry-server.js');
+    const { render: serverRender } = await import(serverEntryPath);
+    render = serverRender;
+  } else {
+    // Development: create Vite server
+    const { createServer: createViteServer } = await import('vite');
+    vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'custom',
+    });
+    app.use(vite.middlewares);
+
+    // Load entry-server through Vite
+    const serverEntryPath = path.resolve(__dirname, './src/entry-server.tsx');
+    const serverEntry = await vite.ssrLoadModule(serverEntryPath);
+    render = serverEntry.render;
+  }
+
+  // SSR handler
+  app.use('*', async (req, res) => {
+    // 1. Render React → HTML string
+    const appHtml = await render(req.originalUrl);
+    
+    // 2. Read HTML template
+    let template = isProduction
+      ? fs.readFileSync('./dist/client/index.html', 'utf-8')
+      : await vite.transformIndexHtml(url, fs.readFileSync('./index.html', 'utf-8'));
+    
+    // 3. Inject HTML vào root div
+    html = template.replace(
+      '&lt;div id="root"&gt;&lt;/div&gt;',
+      `&lt;div id="root"&gt;${appHtml}&lt;/div&gt;`
+    );
+    
+    // 4. Return complete HTML
+    res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
+  });
+
+  return app;
+}
+
+createServer().then(app =&gt; {
+  app.listen(3001, () =&gt; {
+    console.log(`🚀 SSR Server running at http://localhost:3001`);
+  });
+});</code></pre>
+
+<h3>7.3 Go SSR Handler (pkg/web/ssr_handler.go)</h3>
+<p>Go server proxy request đến Node.js SSR server:</p>
+<pre><code>package web
+
+type SSRHandler struct {
+    ssrServerURL string
+    httpClient   *http.Client
+    timeout      time.Duration
+}
+
+func (h *SSRHandler) Handle(ctx *FastRequestContext) error {
+    // Build the full URL for the SSR server
+    url := h.ssrServerURL + string(ctx.RequestCtx.RequestURI())
+
+    // Create HTTP request
+    req, err := http.NewRequest(
+        string(ctx.Method()),
+        url,
+        bytes.NewReader(ctx.RequestCtx.PostBody()),
+    )
+    if err != nil {
+        return err
+    }
+
+    // Copy headers
+    ctx.RequestCtx.Request.Header.VisitAll(func(key, value []byte) {
+        req.Header.Set(string(key), string(value))
+    })
+
+    // Make request to SSR server
+    resp, err := h.httpClient.Do(req)
+    if err != nil {
+        return err
+    }
+    defer resp.Body.Close()
+
+    // Copy response
+    ctx.RequestCtx.SetStatusCode(resp.StatusCode)
+    for key, values := range resp.Header {
+        for _, value := range values {
+            ctx.RequestCtx.Response.Header.Add(key, value)
+        }
+    }
+
+    body, _ := io.ReadAll(resp.Body)
+    ctx.RequestCtx.SetBody(body)
+    return nil
+}</code></pre>
+
+<h3>7.4 Vite Configuration (vite.config.ts)</h3>
+<pre><code>import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'path';
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
+    conditions: ['import', 'module', 'browser', 'default'],
+  },
+  ssr: {
+    // Externalize React - use Node's native module resolution
+    external: ['react', 'react-dom', 'react-router-dom'],
+    resolve: {
+      conditions: ['import', 'module'],
+    },
+  },
+  optimizeDeps: {
+    // Pre-bundle React for client
+    include: ['react', 'react-dom'],
+  },
+  build: {
+    rollupOptions: {
+      input: {
+        client: './index.html',           // Client entry
+        server: './src/entry-server.tsx', // Server entry
+      },
+    },
+  },
+});</code></pre>
+
+<h2>8. So Sánh Development vs Production</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Aspect</th>
+            <th>Development</th>
+            <th>Production</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><strong>File Source</strong></td>
+            <td><code>.tsx</code>, <code>.ts</code> files exposed</td>
+            <td>Chỉ bundle JS/CSS</td>
+        </tr>
+        <tr>
+            <td><strong>Vite Server</strong></td>
+            <td>Chạy với HMR</td>
+            <td>Không cần</td>
+        </tr>
+        <tr>
+            <td><strong>Entry Server</strong></td>
+            <td>Load qua <code>vite.ssrLoadModule()</code></td>
+            <td>Import từ <code>dist/server/entry-server.js</code></td>
+        </tr>
+        <tr>
+            <td><strong>HTML Template</strong></td>
+            <td>Transform qua Vite</td>
+            <td>Đọc trực tiếp từ <code>dist/client/index.html</code></td>
+        </tr>
+        <tr>
+            <td><strong>Performance</strong></td>
+            <td>Chậm hơn (transform on-the-fly)</td>
+            <td>Nhanh hơn (pre-built)</td>
+        </tr>
+        <tr>
+            <td><strong>File Size</strong></td>
+            <td>Source files lớn</td>
+            <td>Bundle minified, nhỏ hơn</td>
+        </tr>
+        <tr>
+            <td><strong>Security</strong></td>
+            <td>Source code exposed</td>
+            <td>Source code ẩn</td>
+        </tr>
+        <tr>
+            <td><strong>Hot Reload</strong></td>
+            <td>Có (HMR)</td>
+            <td>Không</td>
+        </tr>
+        <tr>
+            <td><strong>Build Time</strong></td>
+            <td>Không cần build</td>
+            <td>Cần build trước</td>
+        </tr>
+        <tr>
+            <td><strong>Error Messages</strong></td>
+            <td>Chi tiết với source maps</td>
+            <td>Minified, khó debug</td>
+        </tr>
+        <tr>
+            <td><strong>Bundle Optimization</strong></td>
+            <td>Không</td>
+            <td>Có (code splitting, tree shaking)</td>
+        </tr>
+    </tbody>
+</table>
+
+<h2>9. Kết Quả HTML Sau Khi Build</h2>
+<p>Sau khi build và render, HTML được tạo ra sẽ như sau:</p>
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+  &lt;head&gt;
+    &lt;meta charset="UTF-8" /&gt;
+    &lt;title&gt;Fluxor SSR - Posts&lt;/title&gt;
+    &lt;link rel="stylesheet" href="/assets/index-def456.css"&gt;
+  &lt;/head&gt;
+  &lt;body&gt;
+    &lt;div id="root"&gt;
+      &lt;!-- HTML được render từ React SSR --&gt;
+      &lt;div class="app"&gt;
+        &lt;header&gt;...&lt;/header&gt;
+        &lt;div class="container"&gt;
+          &lt;h1&gt;Posts&lt;/h1&gt;
+          &lt;div class="post-list"&gt;
+            &lt;article&gt;Post 1&lt;/article&gt;
+            &lt;article&gt;Post 2&lt;/article&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+    &lt;!-- Client bundle để hydrate --&gt;
+    &lt;script type="module" src="/assets/index-abc123.js"&gt;&lt;/script&gt;
+  &lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+<h2>10. Cách Build và Chạy Production</h2>
+
+<h3>Build Commands</h3>
+<pre><code>cd examples/ssr-app
+
+# Build cả client và server
+npm run build
+
+# Hoặc build riêng
+npm run build:client  # → dist/client/
+npm run build:server  # → dist/server/</code></pre>
+
+<h3>Chạy Production Server</h3>
+<pre><code># Set environment variable
+export NODE_ENV=production
+
+# Start server
+npm start
+# hoặc
+node server.js</code></pre>
+
+<h3>Cấu Trúc Sau Khi Build</h3>
+<pre><code>dist/
+├── client/                    # Client-side bundle
+│   ├── index.html            # Template với &lt;script&gt; tags
+│   ├── assets/
+│   │   ├── index-abc123.js   # Bundled React app (minified)
+│   │   ├── index-def456.css  # Bundled CSS (minified)
+│   │   └── ...
+│   └── vite.svg              # Static assets
+│
+└── server/                    # Server-side bundle
+    └── entry-server.js       # Bundled SSR render function</code></pre>
+
+<h2>11. Best Practices</h2>
+<ol>
+    <li><strong>Data Fetching</strong>: Fetch data trong <code>render()</code> function trước khi render</li>
+    <li><strong>Error Handling</strong>: Luôn có fallback HTML khi render fail</li>
+    <li><strong>Performance</strong>: Cache rendered HTML cho static pages</li>
+    <li><strong>Security</strong>: Không expose sensitive data trong SSR HTML</li>
+    <li><strong>SEO</strong>: Đảm bảo meta tags được set đúng trong SSR</li>
+    <li><strong>Hydration</strong>: Đảm bảo SSR HTML match với client render để tránh hydration mismatch</li>
+</ol>
+
+<h2>12. Kết Luận</h2>
+<p>Server-Side Rendering với React và Vite cung cấp:</p>
+<ul>
+    <li>✅ <strong>SEO-friendly</strong>: HTML có sẵn nội dung</li>
+    <li>✅ <strong>Performance</strong>: Fast First Contentful Paint</li>
+    <li>✅ <strong>Security</strong>: Source code không expose trong production</li>
+    <li>✅ <strong>Developer Experience</strong>: HMR trong development, optimized build trong production</li>
+</ul>
+<p>Kiến trúc này phù hợp cho các ứng dụng cần SEO tốt và performance cao, đặc biệt khi tích hợp với backend Go và WordPress API.</p>
+
+<hr>
+<p><strong>Tags:</strong> React, SSR, Server-Side Rendering, Vite, TypeScript, Go, WordPress, Web Development</p>
+<p><strong>Categories:</strong> Web Development, React, Server-Side Rendering</p>
+
+<script>
+    mermaid.initialize({ startOnLoad: true, theme: 'default' });
+</script>
+
+</body>
+</html>

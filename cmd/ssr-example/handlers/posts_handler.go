@@ -19,6 +19,7 @@ import (
 
 	"github.com/fluxorio/fluxor/pkg/core"
 	"github.com/fluxorio/fluxor/pkg/web"
+	"github.com/fluxorio/fluxor/cmd/ssr-example/domain"
 	"github.com/fluxorio/fluxor/cmd/ssr-example/services"
 )
 
@@ -124,6 +125,14 @@ func (h *PostsHandler) HandleGetPost(ctx *web.FastRequestContext) error {
 	post, err := h.queryService.GetPost(ctx.Context(), postID)
 	if err != nil {
 		logger.Error(fmt.Sprintf("[Handler] Failed to fetch post %d: %v", postID, err))
+		
+		// Check error type to return appropriate HTTP status
+		if err == domain.ErrPostNotFound || err == domain.ErrPostNotPublished {
+			logger.Info(fmt.Sprintf("[Handler] Post %d not found or not published, returning 404", postID))
+			ctx.Error(fmt.Sprintf("Post not found"), 404)
+			return err
+		}
+		
 		ctx.Error(fmt.Sprintf("Failed to fetch post: %v", err), 500)
 		return err
 	}

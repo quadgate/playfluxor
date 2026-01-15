@@ -83,8 +83,22 @@ export default function PostDetail() {
         }
       })
       .catch(err => {
-        console.error('Failed to fetch WordPress post:', err);
-        setError(err.message || 'Failed to load post');
+        console.error('[PostDetail] Failed to fetch WordPress post:', err);
+        console.error('[PostDetail] Error details:', err.message, err.stack);
+        
+        // Provide more specific error messages
+        let errorMessage = 'Failed to load post';
+        if (err.message.includes('404') || err.message.includes('Not Found')) {
+          errorMessage = `Post with ID ${id} not found`;
+        } else if (err.message.includes('500') || err.message.includes('Internal Server Error')) {
+          errorMessage = 'Server error. Please try again later.';
+        } else if (err.message.includes('Failed to fetch')) {
+          errorMessage = 'Cannot connect to server. Please check your connection.';
+        } else {
+          errorMessage = err.message || 'Failed to load post';
+        }
+        
+        setError(errorMessage);
         setLoading(false);
       });
   }, [id]);
